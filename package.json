@@ -13,10 +13,10 @@
     "test:a11y": "playwright test tests/e2e/a11y.spec.js"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.12.1",
+    "@axe-core/playwright": "^4.14.1",
     "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@playwright/test": "^1.61.1",
+    "@playwright/test": "^1.65.1",
     "mermaid": "11.17.2",
-    "vitest": "^5.0.0"
+    "vitest": "^5.1.1"
   }
 }
