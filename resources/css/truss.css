@@ -42,7 +42,7 @@
   --bp-ink: #12356b;
   --bp-cyan: #0e7c9b;
   --bp-fg: #132741;
-  --bp-muted: #5f7396;
+  --bp-muted: #56698a; /* 4.9:1 on --bp-bg; #5f7396 was 4.24:1, under AA */
   --bp-field: #ffffff;
   --bp-field-line: #c9d4e6;
 
@@ -53,7 +53,7 @@
   --bp-hair: #c4d5ec;
   --bp-entity-text: #12263c;
   --bp-rel: #6f8fbf;
-  --bp-edge: #5f7396;
+  --bp-edge: #56698a;
   --bp-edge-bg: #eef1f6;
   --bp-focus-border: #0e7c9b; --bp-focus-bg: #e6f7fc;
   --bp-diff-added-border: #1f9d55; --bp-diff-added-bg: #e3f7ea;
@@ -650,6 +650,10 @@ body {
 #truss-canvas svg .edgeLabel p { color: var(--bp-edge) !important; font-family: var(--bp-mono) !important; font-size: 11px; }
 #truss-canvas svg .edgeLabel .labelBkg,
 #truss-canvas svg .labelBkg { background: var(--bp-edge-bg) !important; opacity: .9; }
+/* Mermaid paints its own background on the span. It never shows, since the span
+   only wraps a block-level <p>, but contrast checkers read it as the text's
+   background. .labelBkg above is the one that paints. */
+#truss-canvas svg .edgeLabel { background: transparent !important; }
 
 /* ---- responsive ------------------------------------------------------- */
 
