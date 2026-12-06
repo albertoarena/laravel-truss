@@ -21,7 +21,7 @@ lives in its commit, and the decisions behind a feature in `docs/`.
 
 ### Fixed
 
-- **Relationship names on the diagram and muted text meet WCAG AA contrast in the light theme.** The default muted and relationship-label colour was `#5f7396`, which measures 4.24:1 on the page background, under the 4.5:1 that small text needs. It is now `#56698a` (4.9:1). The dark theme already passed and is unchanged. Contrast checkers such as Lighthouse and axe also reported the relationship labels at around 1.5:1, because they read a background Mermaid sets but never paints; that background is now transparent, so what they measure is what you see. A `truss.theme` palette that sets its own `muted` colour keeps it.
+- **Light-theme muted text and relationship labels raised from 4.24:1 to 4.9:1 contrast**, the same value trussphp.com uses. The default muted and relationship-label colour was `#5f7396` and is now `#56698a`, measured against the page background. The dark theme is unchanged. Contrast checkers such as Lighthouse and axe also reported the relationship labels at around 1.5:1, because they read a background Mermaid sets but never paints; that background is now transparent, so what they measure is what you see. A `truss.theme` palette that sets its own `muted` colour keeps it.
 
 ## [1.16.0] - 2026-11-11
 
