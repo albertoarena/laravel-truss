@@ -10,6 +10,8 @@ lives in its commit, and the decisions behind a feature in `docs/`.
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-06
+
 ### Added
 
 - **Cmd-K (Ctrl-K on Windows and Linux) jumps to the Focus picker** from anywhere on the dashboard, including from inside the Filter field, with its list of tables open and ready to type into. On a narrow toolbar, where the picker is folded behind the ⋯ button, the shortcut opens that panel first. The shortcut is announced to screen readers through `aria-keyshortcuts`. If you published the dashboard view, republish it to get the attribute; the shortcut itself works either way.
