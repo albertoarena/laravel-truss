@@ -267,3 +267,47 @@ test.describe('committing with a finger', () => {
     await expect(input(page)).not.toBeFocused();
   });
 });
+
+// Cmd-K / Ctrl-K jumps to the picker from anywhere on the page, the Large-schema
+// navigation roadmap item's quick jump. The picker already is the search, so the
+// shortcut only has to get the caret into it.
+test.describe('Cmd-K and Ctrl-K jump to the Focus picker', () => {
+  for (const shortcut of ['Meta+K', 'Control+K']) {
+    test(`${shortcut} focuses the picker and opens its list`, async ({ page }) => {
+      await load(page);
+      await page.locator('body').click({ position: { x: 5, y: 300 } });
+      await page.keyboard.press(shortcut);
+      await expect(input(page)).toBeFocused();
+      await expect(list(page)).toBeVisible();
+    });
+  }
+
+  test('works from inside the Filter field', async ({ page }) => {
+    await load(page);
+    await page.locator('#truss-search').focus();
+    await page.keyboard.press('Control+K');
+    await expect(input(page)).toBeFocused();
+  });
+
+  test('advertises the shortcut to assistive technology', async ({ page }) => {
+    await load(page);
+    await expect(input(page)).toHaveAttribute('aria-keyshortcuts', 'Meta+K Control+K');
+  });
+
+  test('opens the ⋯ panel first when the toolbar is compact', async ({ page }) => {
+    // Below 1024px the picker folds behind ⋯ and is display:none, so it cannot
+    // take focus until the panel is open. The real stylesheet does the folding.
+    await page.setViewportSize({ width: 900, height: 800 });
+    await page.route('**/api/schema**', (route) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify(base) }));
+    await page.goto('/tests/e2e/harness.html?css=1');
+    await expect(page.locator('#truss-canvas > svg')).toBeVisible();
+    await expect(input(page)).toBeHidden();
+
+    await page.keyboard.press('Control+K');
+
+    await expect(page.locator('#truss-more-btn')).toHaveAttribute('aria-expanded', 'true');
+    await expect(input(page)).toBeVisible();
+    await expect(input(page)).toBeFocused();
+  });
+});

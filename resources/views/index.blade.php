@@ -92,7 +92,7 @@
                      to the ARIA combobox-with-listbox pattern. --}}
                 <div class="truss-field truss-combo">
                     <label class="truss-field-label" for="truss-focus">Focus</label>
-                    <input id="truss-focus" type="text" role="combobox" autocomplete="off"
+                    <input id="truss-focus" type="text" role="combobox" autocomplete="off" aria-keyshortcuts="Meta+K Control+K"
                            aria-expanded="false" aria-controls="truss-focus-list"
                            aria-autocomplete="list" placeholder="none">
                     <ul class="truss-combo-list" id="truss-focus-list" role="listbox"

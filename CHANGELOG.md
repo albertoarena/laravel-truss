@@ -10,6 +10,10 @@ lives in its commit, and the decisions behind a feature in `docs/`.
 
 ## [Unreleased]
 
+### Added
+
+- **Cmd-K (Ctrl-K on Windows and Linux) jumps to the Focus picker** from anywhere on the dashboard, including from inside the Filter field, with its list of tables open and ready to type into. On a narrow toolbar, where the picker is folded behind the ⋯ button, the shortcut opens that panel first. The shortcut is announced to screen readers through `aria-keyshortcuts`. If you published the dashboard view, republish it to get the attribute; the shortcut itself works either way.
+
 ### Changed
 
 - **Truss no longer installs `spatie/laravel-package-tools`.** The service provider now extends Laravel's own `ServiceProvider`, so there is one less package in your `vendor/` directory and one less release to wait for when Laravel ships a new major. Nothing else changes: the config still merges under `truss`, and `vendor:publish --tag=truss-config` and `--tag=truss-views` publish to the same paths as before. If your application requires that package for its own use, it stays installed. Reported by @valpuia in #45.
