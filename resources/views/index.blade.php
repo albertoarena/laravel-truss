@@ -40,8 +40,10 @@
         @endif
 
         {{-- Mermaid as a global (UMD). Self-hosted from the package by default (no
-             CDN); config('truss.diagram.mermaid_url') opts into a CDN. --}}
-        <script src="{{ config('truss.diagram.mermaid_url') ?: route('truss.asset', 'mermaid.min.js') }}"></script>
+             CDN); config('truss.diagram.mermaid_url') opts into a CDN. Deferred so
+             its ~1 MB does not hold up first paint: the only reader is truss.js, a
+             module, and deferred and module scripts run in document order. --}}
+        <script defer src="{{ config('truss.diagram.mermaid_url') ?: route('truss.asset', 'mermaid.min.js') }}"></script>
     @endif
 </head>
 <body>
