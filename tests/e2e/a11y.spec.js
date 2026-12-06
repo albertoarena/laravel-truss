@@ -204,3 +204,28 @@ test.describe('automated WCAG scan (axe-core)', () => {
     expect(report(await scan(page))).toEqual([]);
   });
 });
+
+// Relationship labels, against the real stylesheet (?css=1), in both schemes.
+// Mermaid gives span.edgeLabel a pink background of its own. It never paints,
+// since the span only wraps a block-level <p>, but axe reads it as the text's
+// background and reported the labels at 1.5:1 on the live demo. truss.css owns
+// the label background on .labelBkg, so the span has to be transparent for
+// what axe measures to be what a reader sees.
+test.describe('relationship label contrast (real stylesheet)', () => {
+  for (const colorScheme of ['light', 'dark']) {
+    test(`edge labels meet AA in ${colorScheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.route('**/api/schema**', (route) =>
+        route.fulfill({ contentType: 'application/json', body: JSON.stringify(base) }));
+      await page.goto('/tests/e2e/harness.html?css=1');
+      await expect(page.locator('#truss-canvas .edgeLabel p').first()).toBeVisible();
+
+      const results = await new AxeBuilder({ page })
+        .include('#truss-canvas .edgeLabel')
+        .withRules(['color-contrast'])
+        .analyze();
+
+      expect(report(results)).toEqual([]);
+    });
+  }
+});

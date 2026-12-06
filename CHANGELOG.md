@@ -14,6 +14,10 @@ lives in its commit, and the decisions behind a feature in `docs/`.
 
 - **Truss no longer installs `spatie/laravel-package-tools`.** The service provider now extends Laravel's own `ServiceProvider`, so there is one less package in your `vendor/` directory and one less release to wait for when Laravel ships a new major. Nothing else changes: the config still merges under `truss`, and `vendor:publish --tag=truss-config` and `--tag=truss-views` publish to the same paths as before. If your application requires that package for its own use, it stays installed. Reported by @valpuia in #45.
 
+### Fixed
+
+- **Relationship names on the diagram and muted text meet WCAG AA contrast in the light theme.** The default muted and relationship-label colour was `#5f7396`, which measures 4.24:1 on the page background, under the 4.5:1 that small text needs. It is now `#56698a` (4.9:1). The dark theme already passed and is unchanged. Contrast checkers such as Lighthouse and axe also reported the relationship labels at around 1.5:1, because they read a background Mermaid sets but never paints; that background is now transparent, so what they measure is what you see. A `truss.theme` palette that sets its own `muted` colour keeps it.
+
 ## [1.16.0] - 2026-11-11
 
 ### Added
