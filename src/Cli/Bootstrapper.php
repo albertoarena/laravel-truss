@@ -217,7 +217,7 @@ final class Bootstrapper
     }
 
     /**
-     * The three bindings `TrussServiceProvider::packageRegistered()` makes,
+     * The three bindings `TrussServiceProvider::register()` makes,
      * repeated here because the binary has no provider to make them.
      *
      * Kept deliberately identical, including `scoped` rather than `singleton`

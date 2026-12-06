@@ -26,31 +26,15 @@ use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
 use Laravel\Mcp\Facades\Mcp;
-use Spatie\LaravelPackageTools\Package;
-use Spatie\LaravelPackageTools\PackageServiceProvider;
 
-class TrussServiceProvider extends PackageServiceProvider
+class TrussServiceProvider extends ServiceProvider
 {
-    public function configurePackage(Package $package): void
+    public function register(): void
     {
-        /*
-         * The package short name is "truss" (spatie strips the "laravel-"
-         * prefix), so hasConfigFile() merges config/truss.php under the "truss"
-         * config key and registers it for publishing (tag: truss-config).
-         *
-         * Views are registered under the "truss::" namespace; routes and the
-         * authorization gate are wired up in packageBooted().
-         */
-        $package
-            ->name('laravel-truss')
-            ->hasConfigFile()
-            ->hasViews()
-            ->hasCommands([RebuildCommand::class, ShowCommand::class, OpenCommand::class, DiffCommand::class, DoctorCommand::class, ExportCommand::class]);
-    }
+        $this->mergeConfigFrom(__DIR__.'/../config/truss.php', 'truss');
 
-    public function packageRegistered(): void
-    {
         // The DB-comment source behind the export Annotator. Bound to an
         // interface so it can be faked in tests without a real connection.
         $this->app->bind(CommentReader::class, DatabaseCommentReader::class);
@@ -68,7 +52,7 @@ class TrussServiceProvider extends PackageServiceProvider
     /**
      * A second namespace for the same view files, pointing only at the package.
      *
-     * `hasViews()` registers `truss::` and a publish group with it, so an
+     * `truss::` comes with a publish group (truss-views), so an
      * application that ran `vendor:publish` owns a copy of index.blade.php in
      * `resources/views/vendor/truss` which wins over the package's. For the
      * dashboard that is the whole point: someone who publishes the view wants
@@ -89,8 +73,19 @@ class TrussServiceProvider extends PackageServiceProvider
         $this->app['view']->addNamespace('truss-package', __DIR__.'/../resources/views');
     }
 
-    public function packageBooted(): void
+    public function boot(): void
     {
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'truss');
+
+        // The two publish tags are documented (README and the docs site), so
+        // their names are a public contract, not an implementation detail.
+        if ($this->app->runningInConsole()) {
+            $this->publishes([__DIR__.'/../config/truss.php' => config_path('truss.php')], 'truss-config');
+            $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/truss')], 'truss-views');
+        }
+
+        $this->commands([RebuildCommand::class, ShowCommand::class, OpenCommand::class, DiffCommand::class, DoctorCommand::class, ExportCommand::class]);
+
         // Rebuild the cached snapshot after migrations run. The listener itself
         // respects truss.enabled, so it is always registered and decides at
         // runtime whether to act.

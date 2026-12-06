@@ -122,7 +122,7 @@ it('accepts what the DSN parser produces, which is the seam between the two', fu
 });
 
 it('mirrors the service provider, so both surfaces resolve one implementation', function (): void {
-    // TrussServiceProvider::packageRegistered() binds exactly these three. The
+    // TrussServiceProvider::register() binds exactly these three. The
     // binary resolves the same classes through the same contracts, which is
     // what makes a parity test meaningful: it can only compare two callers of
     // one implementation.

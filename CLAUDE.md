@@ -14,7 +14,7 @@
 - Pest for testing
 - Laravel native schema introspection (`Schema::getTables/getColumns/getIndexes/getForeignKeys`) — no Doctrine DBAL
 - Mermaid.js for diagram rendering (no build step)
-- `spatie/laravel-package-tools` for package scaffolding
+- A plain Laravel `ServiceProvider`, no scaffolding package (dropped in #45)
 
 ## Commands
 

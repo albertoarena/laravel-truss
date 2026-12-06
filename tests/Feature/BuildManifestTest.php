@@ -177,7 +177,7 @@ function dormantPaths(): array
         'Commands/' => 'artisan commands, which the binary does not ship',
         'Mcp/' => 'needs laravel/mcp, which the PHAR does not bundle',
         'Listeners/' => 'migration events, which never happen here',
-        'TrussServiceProvider.php' => 'needs spatie/laravel-package-tools',
+        'TrussServiceProvider.php' => 'a Laravel service provider, and the binary boots no application',
     ];
 }
 
