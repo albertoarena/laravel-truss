@@ -10,6 +10,10 @@ lives in its commit, and the decisions behind a feature in `docs/`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Truss no longer installs `spatie/laravel-package-tools`.** The service provider now extends Laravel's own `ServiceProvider`, so there is one less package in your `vendor/` directory and one less release to wait for when Laravel ships a new major. Nothing else changes: the config still merges under `truss`, and `vendor:publish --tag=truss-config` and `--tag=truss-views` publish to the same paths as before. If your application requires that package for its own use, it stays installed. Reported by @valpuia in #45.
+
 ## [1.16.0] - 2026-11-11
 
 ### Added

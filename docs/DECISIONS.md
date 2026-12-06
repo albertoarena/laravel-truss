@@ -46,6 +46,8 @@ One short entry per significant choice: context, decision, trade-off. Add new en
 
 **Decision:** fresh skeleton using `spatie/laravel-package-tools`, standard Spatie-style layout. Not reusing the `laravel-event-sourcing` skeleton, since Truss has a different shape (no event sourcing involved).
 
+**Amendment (December 2026, issue #45): the scaffolding dependency is removed.** The provider used three of its calls (merge a config file, load views, register commands), each a one-liner on Laravel's own `ServiceProvider`. Keeping it cost every installer one more package in `vendor/` and one more release to wait for on a Laravel major, for no behaviour they could see. `TrussServiceProvider` now extends `Illuminate\Support\ServiceProvider` directly. The publish tags `truss-config` and `truss-views` are documented, so they are kept byte-for-byte and pinned by tests.
+
 ## Route architecture
 
 **Context:** single server-rendered route vs. index page + JSON API endpoint.
