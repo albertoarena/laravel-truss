@@ -22,7 +22,11 @@ name: release
 # A pull request that touches what the binary is built from also builds and
 # smokes, without a version. The rest of the PR suite installs from the root
 # composer.json and never reads build/composer.lock, so without this a broken
-# /build bump would pass every check and surface on the next tag. It does not
+# /build bump would pass every check and surface on the next tag. The same goes
+# for src/: the suite runs it inside a full Laravel app, while the binary has
+# only the bundled illuminate components and a config()/app()/now() shim, so a
+# helper or class the shim lacks passes the suite and breaks the binary. The
+# paths below mirror the finder in box.json; keep the two in step. It does not
 # bend "tags only": attach and bump run on a published release alone, so a PR
 # build is checked and thrown away, never shipped.
 on:
@@ -33,6 +37,10 @@ on:
     types: [published]
   pull_request:
     paths:
+      - 'src/**'
+      - 'config/**'
+      - 'resources/**'
+      - 'bin/**'
       - 'build/**'
       - 'box.json'
       - '.github/workflows/release.yml'
