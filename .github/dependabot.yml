@@ -34,6 +34,26 @@ updates:
           - minor
           - patch
 
+  # The truss.phar runtime manifest. Without this entry the bundled dependencies
+  # only moved on a security advisory; release.yml builds and smokes the binary
+  # on these PRs. Majors are ignored: a new illuminate or symfony major raises
+  # the PHP floor the binary promises (8.2), which is a decision, not a bump.
+  - package-ecosystem: composer
+    directory: /build
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
+    groups:
+      build-minor-patch:
+        update-types:
+          - minor
+          - patch
+
   # Client-side diagram tooling (Vitest, Playwright, the Mermaid generator).
   - package-ecosystem: npm
     directory: /

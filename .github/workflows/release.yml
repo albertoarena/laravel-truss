@@ -18,12 +18,24 @@ name: release
 # costs a couple of minutes and buys knowing the binary is broken before the
 # notes are written rather than after. workflow_dispatch does the same without
 # a version, for exercising the lane.
+#
+# A pull request that touches what the binary is built from also builds and
+# smokes, without a version. The rest of the PR suite installs from the root
+# composer.json and never reads build/composer.lock, so without this a broken
+# /build bump would pass every check and surface on the next tag. It does not
+# bend "tags only": attach and bump run on a published release alone, so a PR
+# build is checked and thrown away, never shipped.
 on:
   push:
     tags:
       - 'v*'
   release:
     types: [published]
+  pull_request:
+    paths:
+      - 'build/**'
+      - 'box.json'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:
