@@ -145,3 +145,15 @@ it('reports a missing or unusable connection string as 2 as well', function (arr
     'none given' => [[]],
     'not a connection string' => [[['--dsn' => 'shop']][0]],
 ]);
+
+it('keeps the JSON summary shape when no suppression file exists', function (): void {
+    // The binary's half of the upgrade guard in
+    // tests/Feature/Doctor/NoSuppressionFileTest.php: no file, no new keys.
+    $tester = trussCliTester('doctor');
+    $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--format' => 'json', '--fail-on' => 'never']);
+
+    $report = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+
+    expect(array_keys($report))->toBe(['findings', 'summary'])
+        ->and(array_keys($report['summary']))->toBe(['total', 'error', 'warning', 'info']);
+});

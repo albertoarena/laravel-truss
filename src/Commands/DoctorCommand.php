@@ -7,10 +7,10 @@ namespace AlbertoArena\Truss\Commands;
 use AlbertoArena\Truss\Cache\SchemaCacheRepository;
 use AlbertoArena\Truss\Commands\Concerns\WarnsWhenUncached;
 use AlbertoArena\Truss\Doctor\Contracts\Formatter;
+use AlbertoArena\Truss\Doctor\Contracts\Rule;
 use AlbertoArena\Truss\Doctor\DoctorReport;
 use AlbertoArena\Truss\Doctor\FindingCollection;
-use AlbertoArena\Truss\Doctor\Formatters\ConsoleFormatter;
-use AlbertoArena\Truss\Doctor\Formatters\JsonFormatter;
+use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
 use AlbertoArena\Truss\Doctor\Severity;
 use Illuminate\Console\Command;
 use Throwable;
@@ -69,16 +69,22 @@ class DoctorCommand extends Command
         // live read. It used to land in the catch above and exit 2.
         $this->warnIfUncached($cache);
 
-        $findings = (new DoctorReport)->for(
+        $report = new DoctorReport;
+        $only = $this->categories('only');
+        $skip = $this->categories('skip');
+
+        $findings = $report->for(
             $snapshot['connection'],
             $snapshot,
             $preset,
-            $this->categories('only'),
-            $this->categories('skip'),
+            $only,
+            $skip,
             $this->option('table') !== null ? (string) $this->option('table') : null,
         );
 
-        foreach (explode("\n", rtrim($this->formatterFor($format)->format($findings), "\n")) as $line) {
+        $formatter = $this->formatterFor($format, $report->activeRules($preset, $only, $skip), $failOn, $snapshot['connection']);
+
+        foreach (explode("\n", rtrim($formatter->format($findings), "\n")) as $line) {
             $this->line($line);
         }
 
@@ -87,7 +93,7 @@ class DoctorCommand extends Command
 
     private function valid(string $format, string $preset, string $failOn): bool
     {
-        return in_array($format, ['console', 'json'], true)
+        return DoctorFormats::isValid($format)
             && in_array($preset, ['recommended', 'strict', 'none'], true)
             && in_array($failOn, ['error', 'warning', 'info', 'never'], true);
     }
@@ -102,9 +108,17 @@ class DoctorCommand extends Command
         return array_values(array_filter(array_map('trim', explode(',', $value))));
     }
 
-    private function formatterFor(string $format): Formatter
+    /**
+     * @param  list<Rule>  $rules
+     */
+    private function formatterFor(string $format, array $rules, string $failOn, string $connection): Formatter
     {
-        return $format === 'json' ? new JsonFormatter : new ConsoleFormatter;
+        return DoctorFormats::make(
+            $format,
+            $rules,
+            $failOn === 'never' ? null : Severity::from($failOn),
+            $connection,
+        );
     }
 
     private function exitCode(FindingCollection $findings, string $failOn): int

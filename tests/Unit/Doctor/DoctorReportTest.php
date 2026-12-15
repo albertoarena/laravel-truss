@@ -68,3 +68,17 @@ it('marks a heuristic finding with heuristic confidence in the payload', functio
 
     expect($typ['confidence'])->toBe('heuristic');
 });
+
+it('lists the active rules for a preset, config overrides and category filters', function () {
+    config()->set('truss.doctor.rules', ['TRUSS-TYP-002' => true, 'TRUSS-INT-001' => false]);
+
+    $codes = fn (array $rules): array => array_map(fn ($rule) => $rule->code(), $rules);
+    $report = new DoctorReport;
+
+    expect($codes($report->activeRules('recommended')))
+        ->toContain('TRUSS-TYP-002')
+        ->not->toContain('TRUSS-INT-001')
+        ->not->toContain('TRUSS-TYP-009')
+        ->and($codes($report->activeRules('strict', only: ['type'])))
+        ->each->toStartWith('TRUSS-TYP-');
+});

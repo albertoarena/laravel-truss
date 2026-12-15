@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlbertoArena\Truss\Doctor;
 
+use AlbertoArena\Truss\Doctor\Contracts\Rule;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -40,12 +41,7 @@ final class DoctorReport
         $snapshot['driver'] = $this->driverFor($connection);
         $snapshot['tables'] = $this->selectTables($snapshot['tables'] ?? [], $connection, $table);
 
-        $rules = RuleRegistry::default()->resolve(
-            $preset,
-            $only,
-            $skip,
-            $this->enabledOverrides(),
-        );
+        $rules = $this->activeRules($preset, $only, $skip);
 
         return $this->runner->run(
             $rules,
@@ -53,6 +49,24 @@ final class DoctorReport
             $connection,
             $this->severityOverrides(),
             (array) config('truss.doctor.ignore', []),
+        );
+    }
+
+    /**
+     * The rules a run with this preset and these category filters would run,
+     * after the config's per-rule enable and disable.
+     *
+     * @param  list<string>  $only
+     * @param  list<string>  $skip
+     * @return list<Rule>
+     */
+    public function activeRules(?string $preset = null, array $only = [], array $skip = []): array
+    {
+        return RuleRegistry::default()->resolve(
+            $preset ?? (string) config('truss.doctor.preset', 'recommended'),
+            $only,
+            $skip,
+            $this->enabledOverrides(),
         );
     }
 

@@ -6,10 +6,10 @@ namespace AlbertoArena\Truss\Cli\Commands;
 
 use AlbertoArena\Truss\Cache\SchemaCacheRepository;
 use AlbertoArena\Truss\Doctor\Contracts\Formatter;
+use AlbertoArena\Truss\Doctor\Contracts\Rule;
 use AlbertoArena\Truss\Doctor\DoctorReport;
 use AlbertoArena\Truss\Doctor\FindingCollection;
-use AlbertoArena\Truss\Doctor\Formatters\ConsoleFormatter;
-use AlbertoArena\Truss\Doctor\Formatters\JsonFormatter;
+use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
 use AlbertoArena\Truss\Doctor\Severity;
 use Illuminate\Container\Container;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -75,19 +75,25 @@ final class DoctorCommand extends ConnectionCommand
             return $this->schemaLoadFailed($output, $e);
         }
 
-        $findings = (new DoctorReport)->for(
+        $report = new DoctorReport;
+        $only = $this->list($input, 'only');
+        $skip = $this->list($input, 'skip');
+
+        $findings = $report->for(
             (string) $snapshot['connection'],
             $snapshot,
             $preset,
-            $this->list($input, 'only'),
-            $this->list($input, 'skip'),
+            $only,
+            $skip,
             $this->string($input, 'table'),
         );
+
+        $formatter = $this->formatterFor($format, $report->activeRules($preset, $only, $skip), $failOn, (string) $snapshot['connection']);
 
         // Line by line, as the artisan command does, rather than one write of
         // the whole buffer: the formatter's trailing newline is trimmed and the
         // console adds its own, which is what keeps the two outputs equal.
-        foreach (explode("\n", rtrim($this->formatterFor($format)->format($findings), "\n")) as $line) {
+        foreach (explode("\n", rtrim($formatter->format($findings), "\n")) as $line) {
             $output->writeln($line);
         }
 
@@ -96,14 +102,22 @@ final class DoctorCommand extends ConnectionCommand
 
     private function valid(string $format, string $preset, string $failOn): bool
     {
-        return in_array($format, ['console', 'json'], true)
+        return DoctorFormats::isValid($format)
             && in_array($preset, ['recommended', 'strict', 'none'], true)
             && in_array($failOn, ['error', 'warning', 'info', 'never'], true);
     }
 
-    private function formatterFor(string $format): Formatter
+    /**
+     * @param  list<Rule>  $rules
+     */
+    private function formatterFor(string $format, array $rules, string $failOn, string $connection): Formatter
     {
-        return $format === 'json' ? new JsonFormatter : new ConsoleFormatter;
+        return DoctorFormats::make(
+            $format,
+            $rules,
+            $failOn === 'never' ? null : Severity::from($failOn),
+            $connection,
+        );
     }
 
     /**
