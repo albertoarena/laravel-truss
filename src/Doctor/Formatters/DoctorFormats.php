@@ -25,7 +25,7 @@ final class DoctorFormats
      */
     public static function names(): array
     {
-        return ['console', 'json'];
+        return ['console', 'json', 'github'];
     }
 
     public static function isValid(string $format): bool
@@ -42,7 +42,19 @@ final class DoctorFormats
         return match ($format) {
             'console' => new ConsoleFormatter,
             'json' => new JsonFormatter,
+            'github' => new GithubFormatter(self::stepSummaryPath()),
             default => throw new InvalidArgumentException("Unknown doctor format [{$format}]."),
         };
+    }
+
+    /**
+     * GitHub Actions sets this for every step. Read only for the github format,
+     * so no other format ever writes a file the user did not ask for.
+     */
+    private static function stepSummaryPath(): ?string
+    {
+        $path = getenv('GITHUB_STEP_SUMMARY');
+
+        return is_string($path) && $path !== '' ? $path : null;
     }
 }

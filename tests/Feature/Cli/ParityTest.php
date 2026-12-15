@@ -232,6 +232,15 @@ it('prints the same doctor report through both surfaces', function (): void {
         ->and($report['cli'])->toContain('TRUSS-IDX-001');
 });
 
+it('prints the same GitHub annotations through both surfaces', function (): void {
+    // An annotation names the table and the column but never the connection,
+    // so the two surfaces can agree byte for byte.
+    $report = parityDoctor('github', $this->database);
+
+    expect(trim($report['cli']))->toBe(trim($report['artisan']))
+        ->and($report['cli'])->toContain('::error title=TRUSS-IDX-001');
+});
+
 it('finds the same things in the same order, which is the half an order-blind test would miss', function (): void {
     // The plan asks for the findings AND their ordering, because a report whose
     // rows are right but shuffled is still a different artifact to anything

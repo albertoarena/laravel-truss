@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use AlbertoArena\Truss\Doctor\Formatters\ConsoleFormatter;
 use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
+use AlbertoArena\Truss\Doctor\Formatters\GithubFormatter;
 use AlbertoArena\Truss\Doctor\Formatters\JsonFormatter;
 use AlbertoArena\Truss\Doctor\Severity;
 
@@ -13,7 +14,7 @@ use AlbertoArena\Truss\Doctor\Severity;
  */
 
 it('accepts every supported format and nothing else', function () {
-    expect(DoctorFormats::names())->toBe(['console', 'json'])
+    expect(DoctorFormats::names())->toBe(['console', 'json', 'github'])
         ->and(DoctorFormats::isValid('json'))->toBeTrue()
         ->and(DoctorFormats::isValid('nope'))->toBeFalse()
         ->and(DoctorFormats::isValid(''))->toBeFalse();
@@ -26,6 +27,7 @@ it('builds the formatter for a format', function (string $format, string $class)
 })->with([
     ['console', ConsoleFormatter::class],
     ['json', JsonFormatter::class],
+    ['github', GithubFormatter::class],
 ]);
 
 it('refuses to build an unknown format', function () {

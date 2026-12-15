@@ -10,6 +10,7 @@ use AlbertoArena\Truss\Doctor\Contracts\Rule;
 use AlbertoArena\Truss\Doctor\DoctorReport;
 use AlbertoArena\Truss\Doctor\FindingCollection;
 use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
+use AlbertoArena\Truss\Doctor\Formatters\GithubFormatter;
 use AlbertoArena\Truss\Doctor\Severity;
 use Illuminate\Container\Container;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -95,6 +96,10 @@ final class DoctorCommand extends ConnectionCommand
         // console adds its own, which is what keeps the two outputs equal.
         foreach (explode("\n", rtrim($formatter->format($findings), "\n")) as $line) {
             $output->writeln($line);
+        }
+
+        if ($formatter instanceof GithubFormatter && $formatter->summaryError() !== null) {
+            $errors->writeln("<comment>{$formatter->summaryError()}</comment>");
         }
 
         return $this->exitCode($findings, $failOn);

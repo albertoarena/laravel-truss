@@ -11,6 +11,7 @@ use AlbertoArena\Truss\Doctor\Contracts\Rule;
 use AlbertoArena\Truss\Doctor\DoctorReport;
 use AlbertoArena\Truss\Doctor\FindingCollection;
 use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
+use AlbertoArena\Truss\Doctor\Formatters\GithubFormatter;
 use AlbertoArena\Truss\Doctor\Severity;
 use Illuminate\Console\Command;
 use Throwable;
@@ -86,6 +87,10 @@ class DoctorCommand extends Command
 
         foreach (explode("\n", rtrim($formatter->format($findings), "\n")) as $line) {
             $this->line($line);
+        }
+
+        if ($formatter instanceof GithubFormatter && $formatter->summaryError() !== null) {
+            $this->warn($formatter->summaryError());
         }
 
         return $this->exitCode($findings, $failOn);

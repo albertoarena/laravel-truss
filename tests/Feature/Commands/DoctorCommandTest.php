@@ -52,3 +52,49 @@ it('skips a category with --skip', function () {
 it('is also available as truss:check', function () {
     $this->artisan('truss:check', ['--preset' => 'none'])->assertExitCode(0);
 });
+
+it('writes GitHub annotations with --format=github', function () {
+    $this->artisan('truss:doctor', ['--format' => 'github'])
+        ->expectsOutputToContain('::error title=TRUSS-INT-001 ledger::')
+        ->assertExitCode(1);
+});
+
+it('appends the findings to the GitHub step summary when the variable is set', function () {
+    $path = (string) tempnam(sys_get_temp_dir(), 'truss-summary-');
+    putenv("GITHUB_STEP_SUMMARY={$path}");
+
+    try {
+        $this->artisan('truss:doctor', ['--format' => 'github'])->assertExitCode(1);
+
+        expect((string) file_get_contents($path))->toContain('| error | TRUSS-INT-001 | ledger |');
+    } finally {
+        putenv('GITHUB_STEP_SUMMARY');
+        @unlink($path);
+    }
+});
+
+it('keeps the exit code and warns when the step summary cannot be written', function () {
+    putenv('GITHUB_STEP_SUMMARY=/nonexistent-dir/summary.md');
+
+    try {
+        $this->artisan('truss:doctor', ['--format' => 'github'])
+            ->expectsOutputToContain('Could not write the GitHub step summary')
+            ->assertExitCode(1);
+    } finally {
+        putenv('GITHUB_STEP_SUMMARY');
+    }
+});
+
+it('never writes a step summary for another format', function () {
+    $path = (string) tempnam(sys_get_temp_dir(), 'truss-summary-');
+    putenv("GITHUB_STEP_SUMMARY={$path}");
+
+    try {
+        $this->artisan('truss:doctor', ['--format' => 'json'])->assertExitCode(1);
+
+        expect((string) file_get_contents($path))->toBe('');
+    } finally {
+        putenv('GITHUB_STEP_SUMMARY');
+        @unlink($path);
+    }
+});
