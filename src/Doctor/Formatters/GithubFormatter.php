@@ -26,7 +26,11 @@ use Throwable;
  */
 final class GithubFormatter implements Formatter
 {
-    /** GitHub shows at most this many annotations of each kind in one step. */
+    /**
+     * GitHub documents 10 error and 10 warning annotations per step. Notices
+     * are treated the same, to be safe, so the count line can only appear too
+     * often, never too rarely.
+     */
     private const PER_STEP_CAP = 10;
 
     /** GitHub refuses a step summary of 1 MiB or more; stay well below it. */
@@ -60,7 +64,7 @@ final class GithubFormatter implements Formatter
                 : 'run with --format=console for the full list';
 
             $lines[] = "Truss doctor: {$counts['error']} error, {$counts['warning']} warning, {$counts['info']} info. "
-                .'GitHub shows at most '.self::PER_STEP_CAP." annotations of each kind per step; {$where}.";
+                ."GitHub shows a limited number of annotations in each step; {$where}.";
         }
 
         if ($suppression !== null) {

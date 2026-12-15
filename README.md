@@ -116,6 +116,35 @@ It exits `0` when clean, `1` when a finding is at or above the `--fail-on` level
 
 Every finding carries a stable code (e.g. `TRUSS-IDX-001`) shown in both the command and the panel; the [schema doctor guide](https://trussphp.com/guides/schema-doctor/) lists all the rule codes and what each checks.
 
+### In CI
+
+Two formats put the findings where a CI system shows problems:
+
+```bash
+php artisan truss:doctor --format=github   # GitHub Actions annotations, plus the job summary
+php artisan truss:doctor --format=junit    # JUnit XML for a CI test report
+```
+
+`github` writes one annotation per finding. GitHub shows only the first 10 error and 10 warning annotations in a step, so a run with more ends with a line that gives the real counts, and inside Actions every finding also goes to the job summary. `junit` reports each active rule as a check: a rule with no findings passes, and a finding fails only at or above `--fail-on`, so the report agrees with the exit code.
+
+Run the doctor in CI against the same database driver as production. Findings differ by driver: SQLite in CI checks a schema that production does not have.
+
+### Accepting known findings
+
+To adopt the doctor on an existing schema without fixing everything first, accept the current findings and fail only on new ones:
+
+```bash
+php artisan truss:doctor --generate-suppressions   # writes truss-doctor-ignore.json; commit it
+php artisan truss:doctor                           # accepted findings no longer fail the run
+php artisan truss:doctor --review-suppressions     # exits 1 when an entry is stale
+```
+
+An entry names a finding by its rule code, table and column, so one file works on a laptop, in CI and with the binary. It also records the database driver, and applies only on that driver, so generate the file where CI runs. Accepted findings never disappear: every format counts them, and the Health panel and the MCP review say how many. A malformed file stops the command with exit code `2`; the dashboard and the MCP review show every finding instead and say why.
+
+`--review-suppressions` runs every rule with no filters. It reports stale entries (nothing produces them), inactive entries (the rule is off, the table is excluded, or an ignore pattern covers it) and entries for another driver. Only a stale entry fails. Run it after you upgrade Truss: a minor release can change the table or column a rule reports, and a patch release never does.
+
+The file is `truss.doctor.suppressions` (env `TRUSS_DOCTOR_SUPPRESSIONS`, default `truss-doctor-ignore.json` in the application root; null reads no file). An ignore pattern under `truss.doctor.ignore` is a different thing: a policy for every match, such as all `audit_*` tables, where a suppression is one accepted finding.
+
 Structure only: it reads the same cached snapshot the diagram uses and never queries row data.
 
 ### In the dashboard
@@ -312,12 +341,13 @@ export TRUSS_DSN="pgsql://user:pass@db.example.com:5432/shop"   # also mysql://,
 truss show                                   # the structure as a table
 truss export --format=dbml --output=schema.dbml
 truss doctor --fail-on=warning               # the same rules as truss:doctor
+truss doctor --format=junit                  # also github, json; reads ./truss-doctor-ignore.json
 TRUSS_AGAINST_DSN="$STAGING_DSN" truss diff  # compare two live databases
 ```
 
 `diff` is the one thing the binary does that the package cannot. Inside an application, `truss:diff` compares the structure against the last migration. Given two connection strings, it shows what differs between two databases right now, such as staging and production. The two can run different servers: MySQL and MariaDB describe some columns in different words (`int(11)` against `int`, `'publish'` against `publish`), and the diff compares what a column or foreign key means rather than how each server writes it. A change it does report shows each side in that server's own words.
 
-The commands take the same options as their artisan counterparts and run the same code, so the text exports and the doctor report are byte-identical to what artisan prints. The exit codes match too: `0` clean, `1` doctor findings at the fail level or export drift with `--check`, and `2` for anything else, including a bad connection string, an unreachable host, a refused user name or password, a database name the server does not have, a SQLite file that is not there, an unknown option, or a PHP older than 8.2. An unreachable database can never be read as a schema with problems, and a wrong password or database name is reported as exactly that, not as a network problem. The full reference is on the [docs site](https://trussphp.com/binary/commands/).
+The commands take the same options as their artisan counterparts and run the same code, so the text exports and the doctor report are byte-identical to what artisan prints. The one exception is the JUnit suite name, which is the connection name, and the binary's connection is always `truss`. The doctor also takes `--suppressions=<path>`; by default it reads `truss-doctor-ignore.json` from the working directory. The exit codes match too: `0` clean, `1` doctor findings at the fail level or export drift with `--check`, and `2` for anything else, including a bad connection string, an unreachable host, a refused user name or password, a database name the server does not have, a SQLite file that is not there, an unknown option, or a PHP older than 8.2. An unreachable database can never be read as a schema with problems, and a wrong password or database name is reported as exactly that, not as a network problem. The full reference is on the [docs site](https://trussphp.com/binary/commands/).
 
 It has no `open` command (there is no dashboard to open) and no `rebuild` (there is no cache to keep). And it is unrelated to the BSD and Solaris `truss` syscall tracer, which shares the name.
 

@@ -72,7 +72,7 @@ it('adds a plain count line when a severity passes the per-step cap', function (
     $output = (new GithubFormatter)->format(new FindingCollection(...$findings));
 
     expect($output)->toEndWith(
-        "Truss doctor: 1 error, 11 warning, 0 info. GitHub shows at most 10 annotations of each kind per step; run with --format=console for the full list.\n"
+        "Truss doctor: 1 error, 11 warning, 0 info. GitHub shows a limited number of annotations in each step; run with --format=console for the full list.\n"
     );
 });
 
