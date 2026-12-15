@@ -76,7 +76,7 @@ final class DoctorRunner
      *
      * @param  array<string, list<string>>  $ignore
      */
-    private function isIgnored(Finding $finding, array $ignore): bool
+    public function isIgnored(Finding $finding, array $ignore): bool
     {
         foreach ($ignore[$finding->code] ?? [] as $pattern) {
             if (fnmatch($pattern, $finding->table)) {

@@ -14,7 +14,12 @@ use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
 use AlbertoArena\Truss\Doctor\Formatters\GithubFormatter;
 use AlbertoArena\Truss\Doctor\Severity;
 use AlbertoArena\Truss\Doctor\Suppression\InvalidSuppressionFile;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionFile;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionSet;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionText;
+use Composer\InstalledVersions;
 use Illuminate\Console\Command;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -36,7 +41,9 @@ class DoctorCommand extends Command
         {--skip= : Skip these categories, comma-separated}
         {--preset= : recommended, strict, or none (defaults to config)}
         {--format=console : console, json, github, or junit}
-        {--fail-on= : error, warning, info, or never (defaults to config)}';
+        {--fail-on= : error, warning, info, or never (defaults to config)}
+        {--generate-suppressions : Accept every current finding in the suppression file}
+        {--review-suppressions : List suppression entries that are stale, inactive or not compared}';
 
     protected $description = 'Review the database structure for problems (structure only)';
 
@@ -55,6 +62,16 @@ class DoctorCommand extends Command
 
         if (! $this->valid($format, $preset, $failOn)) {
             $this->error('Invalid --format, --preset, or --fail-on value.');
+
+            return 2;
+        }
+
+        $generate = (bool) $this->option('generate-suppressions');
+        $review = (bool) $this->option('review-suppressions');
+        $filtered = $this->option('table') !== null || $this->categories('only') !== [] || $this->categories('skip') !== [];
+
+        if (($refusal = SuppressionText::refusal($generate, $review, $format, $filtered)) !== null) {
+            $this->error($refusal);
 
             return 2;
         }
@@ -81,6 +98,10 @@ class DoctorCommand extends Command
             return 2;
         }
 
+        if ($generate || $review) {
+            return $this->suppressionWorkflow($cache, $report, $snapshot, $preset, $suppressions, $generate);
+        }
+
         $only = $this->categories('only');
         $skip = $this->categories('skip');
 
@@ -105,6 +126,58 @@ class DoctorCommand extends Command
         }
 
         return $this->exitCode($findings, $failOn);
+    }
+
+    /**
+     * --generate-suppressions writes the file and exits 0. --review-suppressions
+     * exits 1 only when an entry is stale, whatever --fail-on says.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function suppressionWorkflow(SchemaCacheRepository $cache, DoctorReport $report, array $snapshot, string $preset, ?SuppressionSet $existing, bool $generate): int
+    {
+        $path = $report->suppressionPath();
+
+        if ($path === null) {
+            $this->error(SuppressionText::turnedOff());
+
+            return 2;
+        }
+
+        $connection = (string) $snapshot['connection'];
+
+        if (! $generate) {
+            if ($existing === null) {
+                $this->line(rtrim(SuppressionText::nothingToReview($path)));
+
+                return self::SUCCESS;
+            }
+
+            $result = $report->reviewSuppressions($connection, $snapshot, $existing);
+
+            foreach (explode("\n", rtrim(SuppressionText::review($result, $report->driverName($connection)))) as $line) {
+                $this->line($line);
+            }
+
+            return $result->hasStale() ? self::FAILURE : self::SUCCESS;
+        }
+
+        $entryConnection = count($cache->managedConnections()) > 1 ? $connection : null;
+        $result = $report->generateSuppressions($connection, $snapshot, $preset, $existing, $entryConnection);
+
+        try {
+            SuppressionFile::write($path, $result->set, InstalledVersions::getPrettyVersion('albertoarena/laravel-truss') ?? 'dev');
+        } catch (RuntimeException $e) {
+            $this->error($e->getMessage());
+
+            return 2;
+        }
+
+        foreach (explode("\n", rtrim(SuppressionText::generated($result, $path))) as $line) {
+            $this->line($line);
+        }
+
+        return self::SUCCESS;
     }
 
     private function valid(string $format, string $preset, string $failOn): bool

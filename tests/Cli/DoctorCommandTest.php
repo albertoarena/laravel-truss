@@ -217,3 +217,42 @@ it('refuses a malformed suppression file with exit code 2 on stderr', function (
     expect($status)->toBe(2)
         ->and($tester->getErrorOutput())->toContain($path);
 });
+
+it('generates a suppression file with no connection on the entries, then passes', function (): void {
+    $path = sys_get_temp_dir().'/truss-cli-ignore-'.uniqid().'.json';
+    $database = trussCliFixture();
+
+    $generate = trussCliTester('doctor');
+    $status = $generate->execute(['--dsn' => 'sqlite:'.$database, '--suppressions' => $path, '--generate-suppressions' => true]);
+
+    $file = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+
+    $again = trussCliTester('doctor');
+    $next = $again->execute(['--dsn' => 'sqlite:'.$database, '--suppressions' => $path]);
+    @unlink($path);
+
+    expect($status)->toBe(Command::SUCCESS)
+        ->and($generate->getDisplay())->toContain("Wrote {$path}: accepted")
+        ->and($file['suppressions'][0])->not->toHaveKey('connection')
+        ->and($file['suppressions'][0]['driver'])->toBe('sqlite')
+        ->and($next)->toBe(Command::SUCCESS);
+});
+
+it('reviews a suppression file and exits 1 on a stale entry', function (): void {
+    $path = cliSuppressionFile('{"suppressions": [{"code": "TRUSS-IDX-001", "table": "gone", "column": null, "driver": "sqlite"}]}');
+    $tester = trussCliTester('doctor');
+
+    $status = $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--suppressions' => $path, '--review-suppressions' => true]);
+    @unlink($path);
+
+    expect($status)->toBe(Command::FAILURE)
+        ->and($tester->getDisplay())->toContain('Stale (nothing produces it, remove it): TRUSS-IDX-001 gone');
+});
+
+it('refuses to generate from a filtered run with exit code 2', function (): void {
+    $tester = trussCliTester('doctor');
+
+    $status = $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--generate-suppressions' => true, '--table' => 'orders']);
+
+    expect($status)->toBe(2);
+});

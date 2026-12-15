@@ -165,3 +165,164 @@ it('resolves a relative suppression path against the application root', function
         @unlink(base_path($name));
     }
 });
+
+function doctorIgnorePath(): string
+{
+    $path = sys_get_temp_dir().'/truss-doctor-ignore-'.uniqid().'.json';
+    config()->set('truss.doctor.suppressions', $path);
+
+    return $path;
+}
+
+it('writes every current finding with --generate-suppressions, then the next run passes', function () {
+    $path = doctorIgnorePath();
+
+    try {
+        $this->artisan('truss:doctor', ['--generate-suppressions' => true])
+            ->expectsOutputToContain("Wrote {$path}: accepted 1 error, 0 warning, 0 info.")
+            ->assertExitCode(0);
+
+        $file = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+
+        expect($file['suppressions'])->toBe([[
+            'code' => 'TRUSS-INT-001',
+            'table' => 'ledger',
+            'column' => null,
+            'driver' => DB::connection('testing')->getDriverName(),
+        ]]);
+
+        $this->artisan('truss:doctor')->assertExitCode(0);
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('records the connection on each entry when the application manages more than one', function () {
+    $path = doctorIgnorePath();
+    config()->set('truss.connections', ['testing' => [], 'other' => []]);
+
+    try {
+        $this->artisan('truss:doctor', ['--generate-suppressions' => true])->assertExitCode(0);
+
+        $file = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+
+        expect($file['suppressions'][0]['connection'])->toBe('testing');
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('refuses to generate a partial file from a filtered run', function (string $option, string $value) {
+    $path = doctorIgnorePath();
+
+    $this->artisan('truss:doctor', ['--generate-suppressions' => true, $option => $value])->assertExitCode(2);
+
+    expect(file_exists($path))->toBeFalse();
+})->with([
+    ['--table', 'ledger'],
+    ['--only', 'integrity'],
+    ['--skip', 'index'],
+]);
+
+it('refuses to generate or review with another format', function (string $flag) {
+    doctorIgnorePath();
+
+    $this->artisan('truss:doctor', [$flag => true, '--format' => 'json'])->assertExitCode(2);
+})->with(['--generate-suppressions', '--review-suppressions']);
+
+it('refuses to generate and review in one run', function () {
+    doctorIgnorePath();
+
+    $this->artisan('truss:doctor', ['--generate-suppressions' => true, '--review-suppressions' => true])->assertExitCode(2);
+});
+
+it('refuses to generate when suppressions are turned off', function () {
+    config()->set('truss.doctor.suppressions', null);
+
+    $this->artisan('truss:doctor', ['--generate-suppressions' => true])
+        ->expectsOutputToContain('turned off')
+        ->assertExitCode(2);
+});
+
+it('refuses to overwrite a malformed suppression file', function () {
+    $path = doctorIgnorePath();
+    file_put_contents($path, '{not json');
+
+    try {
+        $this->artisan('truss:doctor', ['--generate-suppressions' => true])->assertExitCode(2);
+
+        expect(file_get_contents($path))->toBe('{not json');
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('reviews the file and exits 1 only when an entry is stale', function () {
+    $path = doctorIgnorePath();
+    $driver = DB::connection('testing')->getDriverName();
+
+    try {
+        file_put_contents($path, json_encode(['suppressions' => [
+            ['code' => 'TRUSS-INT-001', 'table' => 'ledger', 'column' => null, 'driver' => $driver],
+        ]]));
+
+        $this->artisan('truss:doctor', ['--review-suppressions' => true])
+            ->expectsOutputToContain('1 live, 0 inactive, 0 stale, 0 not compared')
+            ->assertExitCode(0);
+
+        file_put_contents($path, json_encode(['suppressions' => [
+            ['code' => 'TRUSS-INT-001', 'table' => 'gone', 'column' => null, 'driver' => $driver],
+        ]]));
+
+        $this->artisan('truss:doctor', ['--review-suppressions' => true])
+            ->expectsOutputToContain('Stale (nothing produces it, remove it): TRUSS-INT-001 gone')
+            ->assertExitCode(1);
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('reviews against every rule, so a preset, a disabled rule or an ignore never makes an entry stale', function () {
+    $path = doctorIgnorePath();
+    $driver = DB::connection('testing')->getDriverName();
+    Schema::create('flags', fn ($table) => $table->string('is_active')->primary());
+    config()->set('truss.doctor.rules', ['TRUSS-INT-001' => false]);
+    config()->set('truss.doctor.ignore', ['TRUSS-IDX-006' => ['members']]);
+
+    try {
+        file_put_contents($path, json_encode(['suppressions' => [
+            ['code' => 'TRUSS-TYP-002', 'table' => 'flags', 'column' => 'is_active', 'driver' => $driver],
+            ['code' => 'TRUSS-INT-001', 'table' => 'ledger', 'column' => null, 'driver' => $driver],
+        ]]));
+
+        $this->artisan('truss:doctor', ['--review-suppressions' => true, '--fail-on' => 'info', '--preset' => 'recommended'])
+            ->expectsOutputToContain('1 live, 1 inactive, 0 stale, 0 not compared')
+            ->expectsOutputToContain('Inactive (its rule is disabled in config): TRUSS-INT-001 ledger')
+            ->assertExitCode(0);
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('does not compare an entry written on another driver', function () {
+    $path = doctorIgnorePath();
+    file_put_contents($path, json_encode(['suppressions' => [
+        ['code' => 'TRUSS-INT-001', 'table' => 'ledger', 'column' => null, 'driver' => 'not-this-driver'],
+    ]]));
+
+    try {
+        $this->artisan('truss:doctor', ['--review-suppressions' => true])
+            ->expectsOutputToContain('0 stale, 1 not compared')
+            ->assertExitCode(0);
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('says there is nothing to review when there is no file', function () {
+    doctorIgnorePath();
+
+    $this->artisan('truss:doctor', ['--review-suppressions' => true])
+        ->expectsOutputToContain('Nothing to review')
+        ->assertExitCode(0);
+});

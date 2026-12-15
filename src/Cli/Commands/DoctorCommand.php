@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlbertoArena\Truss\Cli\Commands;
 
 use AlbertoArena\Truss\Cache\SchemaCacheRepository;
+use AlbertoArena\Truss\Cli\Version;
 use AlbertoArena\Truss\Doctor\Contracts\Formatter;
 use AlbertoArena\Truss\Doctor\Contracts\Rule;
 use AlbertoArena\Truss\Doctor\DoctorReport;
@@ -13,7 +14,11 @@ use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
 use AlbertoArena\Truss\Doctor\Formatters\GithubFormatter;
 use AlbertoArena\Truss\Doctor\Severity;
 use AlbertoArena\Truss\Doctor\Suppression\InvalidSuppressionFile;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionFile;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionSet;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionText;
 use Illuminate\Container\Container;
+use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -52,7 +57,9 @@ final class DoctorCommand extends ConnectionCommand
             ->addOption('preset', null, InputOption::VALUE_REQUIRED, 'recommended, strict, or none (defaults to config)')
             ->addOption('format', null, InputOption::VALUE_REQUIRED, 'console, json, github, or junit', 'console')
             ->addOption('fail-on', null, InputOption::VALUE_REQUIRED, 'error, warning, info, or never (defaults to config)')
-            ->addOption('suppressions', null, InputOption::VALUE_REQUIRED, 'The suppression file (defaults to truss-doctor-ignore.json in the working directory)');
+            ->addOption('suppressions', null, InputOption::VALUE_REQUIRED, 'The suppression file (defaults to truss-doctor-ignore.json in the working directory)')
+            ->addOption('generate-suppressions', null, InputOption::VALUE_NONE, 'Accept every current finding in the suppression file')
+            ->addOption('review-suppressions', null, InputOption::VALUE_NONE, 'List suppression entries that are stale, inactive or not compared');
     }
 
     protected function handle(InputInterface $input, OutputInterface $output, Container $container): int
@@ -65,6 +72,16 @@ final class DoctorCommand extends ConnectionCommand
 
         if (! $this->valid($format, $preset, $failOn)) {
             $errors->writeln('<error>Invalid --format, --preset, or --fail-on value.</error>');
+
+            return self::INVALID;
+        }
+
+        $generate = (bool) $input->getOption('generate-suppressions');
+        $review = (bool) $input->getOption('review-suppressions');
+        $filtered = $this->string($input, 'table') !== null || $this->list($input, 'only') !== [] || $this->list($input, 'skip') !== [];
+
+        if (($refusal = SuppressionText::refusal($generate, $review, $format, $filtered)) !== null) {
+            $errors->writeln("<error>{$refusal}</error>");
 
             return self::INVALID;
         }
@@ -86,6 +103,10 @@ final class DoctorCommand extends ConnectionCommand
             $errors->writeln("<error>{$e->getMessage()}</error>");
 
             return self::INVALID;
+        }
+
+        if ($generate || $review) {
+            return $this->suppressionWorkflow($input, $output, $report, $snapshot, $preset, $suppressions, $generate);
         }
 
         $only = $this->list($input, 'only');
@@ -116,6 +137,59 @@ final class DoctorCommand extends ConnectionCommand
         }
 
         return $this->exitCode($findings, $failOn);
+    }
+
+    /**
+     * The same workflow as the artisan command, with two differences: an entry
+     * never records a connection, since this connection's name is the
+     * binary's own, and the version is the binary's.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function suppressionWorkflow(InputInterface $input, OutputInterface $output, DoctorReport $report, array $snapshot, string $preset, ?SuppressionSet $existing, bool $generate): int
+    {
+        $errors = $this->errors($output);
+        $path = $report->suppressionPath($this->string($input, 'suppressions'));
+
+        if ($path === null) {
+            $errors->writeln('<error>'.SuppressionText::turnedOff().'</error>');
+
+            return self::INVALID;
+        }
+
+        $connection = (string) $snapshot['connection'];
+
+        if (! $generate) {
+            if ($existing === null) {
+                $output->writeln(rtrim(SuppressionText::nothingToReview($path)));
+
+                return self::SUCCESS;
+            }
+
+            $result = $report->reviewSuppressions($connection, $snapshot, $existing, applicationConnection: false);
+
+            foreach (explode("\n", rtrim(SuppressionText::review($result, $report->driverName($connection)))) as $line) {
+                $output->writeln($line);
+            }
+
+            return $result->hasStale() ? self::FAILURE : self::SUCCESS;
+        }
+
+        $result = $report->generateSuppressions($connection, $snapshot, $preset, $existing, null);
+
+        try {
+            SuppressionFile::write($path, $result->set, Version::current());
+        } catch (RuntimeException $e) {
+            $errors->writeln("<error>{$e->getMessage()}</error>");
+
+            return self::INVALID;
+        }
+
+        foreach (explode("\n", rtrim(SuppressionText::generated($result, $path))) as $line) {
+            $output->writeln($line);
+        }
+
+        return self::SUCCESS;
     }
 
     private function valid(string $format, string $preset, string $failOn): bool

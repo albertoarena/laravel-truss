@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace AlbertoArena\Truss\Doctor;
 
 use AlbertoArena\Truss\Doctor\Contracts\Rule;
+use AlbertoArena\Truss\Doctor\Suppression\GeneratedSuppressions;
 use AlbertoArena\Truss\Doctor\Suppression\InvalidSuppressionFile;
 use AlbertoArena\Truss\Doctor\Suppression\SuppressionFile;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionGenerator;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionReview;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionReviewResult;
 use AlbertoArena\Truss\Doctor\Suppression\SuppressionSet;
 use Illuminate\Container\Container;
 use Illuminate\Support\Facades\DB;
@@ -60,6 +64,62 @@ final class DoctorReport
             $suppressions,
             $applicationConnection,
         );
+    }
+
+    /**
+     * What `--generate-suppressions` writes: every finding of a normal run
+     * (the preset and the config apply, the suppression file does not), with
+     * the existing entries in this run's scope replaced.
+     *
+     * @param  array<string, mixed>  $snapshot
+     * @param  string|null  $entryConnection  recorded on each entry when the application manages more than one connection
+     */
+    public function generateSuppressions(string $connection, array $snapshot, ?string $preset, ?SuppressionSet $existing, ?string $entryConnection): GeneratedSuppressions
+    {
+        return (new SuppressionGenerator)->generate(
+            $this->for($connection, $snapshot, $preset),
+            $existing,
+            $this->driverFor($connection),
+            $entryConnection,
+        );
+    }
+
+    /**
+     * Sort the file's entries into live, inactive, stale and not compared.
+     *
+     * Every rule runs, over every table, with no preset, no ignore pattern and
+     * no filter, so an entry is stale only when nothing at all produces it.
+     * The config is consulted afterwards, to mark an entry inactive and say why.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    public function reviewSuppressions(string $connection, array $snapshot, SuppressionSet $set, bool $applicationConnection = true): SuppressionReviewResult
+    {
+        $driver = $this->driverFor($connection);
+        $snapshot['driver'] = $driver;
+
+        $all = $this->runner->run(RuleRegistry::default()->all(), $snapshot, $connection);
+
+        $excluded = $this->excludedTables($connection);
+        $disabled = array_keys(array_filter($this->enabledOverrides(), fn (bool $on): bool => ! $on));
+        $ignore = (array) config('truss.doctor.ignore', []);
+
+        $inactive = fn (Finding $finding): ?string => match (true) {
+            in_array($finding->table, $excluded, true) => 'the table is excluded',
+            in_array($finding->code, $disabled, true) => 'its rule is disabled in config',
+            $this->runner->isIgnored($finding, $ignore) => 'an ignore pattern covers it',
+            default => null,
+        };
+
+        return (new SuppressionReview)->review($set, $all, $inactive, $driver, $applicationConnection ? $connection : null);
+    }
+
+    /**
+     * The driver name of a connection, or an empty string when it cannot be read.
+     */
+    public function driverName(string $connection): string
+    {
+        return $this->driverFor($connection);
     }
 
     /**
@@ -166,14 +226,22 @@ final class DoctorReport
      */
     private function selectTables(array $tables, string $connection, ?string $only): array
     {
-        $excluded = array_merge(
-            (array) config('truss.excluded_tables', []),
-            (array) config("truss.connections.{$connection}.excluded_tables", []),
-            (array) config('truss.doctor.exclude', []),
-        );
+        $excluded = $this->excludedTables($connection);
 
         return array_values(array_filter($tables, fn (array $table): bool => ! in_array($table['name'], $excluded, true)
             && ($only === null || $table['name'] === $only)));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function excludedTables(string $connection): array
+    {
+        return array_values(array_merge(
+            (array) config('truss.excluded_tables', []),
+            (array) config("truss.connections.{$connection}.excluded_tables", []),
+            (array) config('truss.doctor.exclude', []),
+        ));
     }
 
     /**
