@@ -138,12 +138,17 @@ final class JunitFormatter implements Formatter
     /**
      * XML-safe text. Forbidden control characters go first (tab, line feed and
      * carriage return are allowed and kept); ENT_SUBSTITUTE then replaces
-     * invalid UTF-8 instead of returning an empty string.
+     * invalid UTF-8 instead of returning an empty string; the two forbidden
+     * noncharacters go last.
      */
     private function escape(string $value): string
     {
         $value = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', self::REPLACEMENT, $value);
 
-        return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $escaped = htmlspecialchars($value, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        // U+FFFE and U+FFFF are valid UTF-8 but not valid XML. Replaced after
+        // escaping, when the text is known to be valid UTF-8.
+        return str_replace(["\u{FFFE}", "\u{FFFF}"], self::REPLACEMENT, $escaped);
     }
 }

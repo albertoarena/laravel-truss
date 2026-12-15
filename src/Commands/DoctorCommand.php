@@ -70,7 +70,7 @@ class DoctorCommand extends Command
         $review = (bool) $this->option('review-suppressions');
         $filtered = $this->option('table') !== null || $this->categories('only') !== [] || $this->categories('skip') !== [];
 
-        if (($refusal = SuppressionText::refusal($generate, $review, $format, $filtered)) !== null) {
+        if (($refusal = SuppressionText::refusal($generate, $review, $format, $filtered, $this->option('preset') !== null)) !== null) {
             $this->error($refusal);
 
             return 2;
@@ -139,7 +139,7 @@ class DoctorCommand extends Command
         $path = $report->suppressionPath();
 
         if ($path === null) {
-            $this->error(SuppressionText::turnedOff());
+            $this->error(SuppressionText::turnedOff(acceptsPath: false));
 
             return 2;
         }
@@ -153,7 +153,7 @@ class DoctorCommand extends Command
                 return self::SUCCESS;
             }
 
-            $result = $report->reviewSuppressions($connection, $snapshot, $existing);
+            $result = $report->reviewSuppressions($connection, $snapshot, $existing, preset: $preset);
 
             foreach (explode("\n", rtrim(SuppressionText::review($result, $report->driverName($connection)))) as $line) {
                 $this->line($line);

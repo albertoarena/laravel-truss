@@ -46,3 +46,14 @@ it('reports a clean review in one line', function () {
     expect(SuppressionText::review(new SuppressionReviewResult([new Suppression('TRUSS-IDX-001', 'posts', null)], [], [], []), 'mysql'))
         ->toBe("Truss doctor suppressions: 1 live, 0 inactive, 0 stale, 0 not compared.\n");
 });
+
+it('refuses --preset with generate, since the preset decides what gets written', function () {
+    expect(SuppressionText::refusal(true, false, 'console', filtered: false, presetGiven: true))
+        ->toContain('--preset')
+        ->and(SuppressionText::refusal(false, true, 'console', filtered: false, presetGiven: true))->toBeNull();
+});
+
+it('mentions a path option only where one exists', function () {
+    expect(SuppressionText::turnedOff(acceptsPath: false))->not->toContain('pass a path')
+        ->and(SuppressionText::turnedOff(acceptsPath: true))->toContain('--suppressions');
+});

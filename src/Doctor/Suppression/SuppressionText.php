@@ -15,20 +15,27 @@ final class SuppressionText
      * Why these options cannot run together, or null when they can.
      *
      * @param  bool  $filtered  --table, --only or --skip was given
+     * @param  bool  $presetGiven  --preset was given
      */
-    public static function refusal(bool $generate, bool $review, string $format, bool $filtered): ?string
+    public static function refusal(bool $generate, bool $review, string $format, bool $filtered, bool $presetGiven = false): ?string
     {
         return match (true) {
             $generate && $review => 'Use --generate-suppressions or --review-suppressions, not both.',
             ($generate || $review) && $format !== 'console' => 'The suppression options print plain text; --format is not supported with them.',
             $generate && $filtered => 'Refusing to generate suppressions from a filtered run: remove --table, --only and --skip, or the file would be partial.',
+            $generate && $presetGiven => 'Refusing to generate suppressions with --preset: the file must match what your normal runs report, so set the preset in config.',
             default => null,
         };
     }
 
-    public static function turnedOff(): string
+    /**
+     * @param  bool  $acceptsPath  the command has a --suppressions option
+     */
+    public static function turnedOff(bool $acceptsPath): string
     {
-        return 'Suppressions are turned off: set truss.doctor.suppressions, or pass a path.';
+        return $acceptsPath
+            ? 'Suppressions are turned off: set truss.doctor.suppressions, or pass --suppressions=<path>.'
+            : 'Suppressions are turned off: set truss.doctor.suppressions to a file path.';
     }
 
     public static function nothingToReview(string $path): string

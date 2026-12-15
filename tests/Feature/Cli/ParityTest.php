@@ -69,7 +69,20 @@ function parityExport(string $format, string $database): array
     ];
 }
 
+afterEach(function (): void {
+    chdir($this->previousDirectory);
+    @rmdir($this->emptyDirectory);
+});
+
 beforeEach(function (): void {
+    // The binary reads truss-doctor-ignore.json from the working directory, so
+    // both surfaces run with none: a stray file in the repository root must
+    // not make them disagree.
+    $this->previousDirectory = (string) getcwd();
+    $this->emptyDirectory = sys_get_temp_dir().'/truss-parity-cwd-'.uniqid();
+    mkdir($this->emptyDirectory);
+    chdir($this->emptyDirectory);
+
     // tempnam() creates the file it names, so appending an extension would
     // leave the connector pointed at a path that does not exist (it refuses to
     // create one) and leak the original. Hence the unlink and the touch.

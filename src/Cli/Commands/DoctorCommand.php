@@ -80,7 +80,7 @@ final class DoctorCommand extends ConnectionCommand
         $review = (bool) $input->getOption('review-suppressions');
         $filtered = $this->string($input, 'table') !== null || $this->list($input, 'only') !== [] || $this->list($input, 'skip') !== [];
 
-        if (($refusal = SuppressionText::refusal($generate, $review, $format, $filtered)) !== null) {
+        if (($refusal = SuppressionText::refusal($generate, $review, $format, $filtered, $this->string($input, 'preset') !== null)) !== null) {
             $errors->writeln("<error>{$refusal}</error>");
 
             return self::INVALID;
@@ -152,7 +152,7 @@ final class DoctorCommand extends ConnectionCommand
         $path = $report->suppressionPath($this->string($input, 'suppressions'));
 
         if ($path === null) {
-            $errors->writeln('<error>'.SuppressionText::turnedOff().'</error>');
+            $errors->writeln('<error>'.SuppressionText::turnedOff(acceptsPath: true).'</error>');
 
             return self::INVALID;
         }
@@ -166,7 +166,7 @@ final class DoctorCommand extends ConnectionCommand
                 return self::SUCCESS;
             }
 
-            $result = $report->reviewSuppressions($connection, $snapshot, $existing, applicationConnection: false);
+            $result = $report->reviewSuppressions($connection, $snapshot, $existing, applicationConnection: false, preset: $preset);
 
             foreach (explode("\n", rtrim(SuppressionText::review($result, $report->driverName($connection)))) as $line) {
                 $output->writeln($line);
@@ -175,7 +175,7 @@ final class DoctorCommand extends ConnectionCommand
             return $result->hasStale() ? self::FAILURE : self::SUCCESS;
         }
 
-        $result = $report->generateSuppressions($connection, $snapshot, $preset, $existing, null);
+        $result = $report->generateSuppressions($connection, $snapshot, $preset, $existing, null, applicationConnection: false);
 
         try {
             SuppressionFile::write($path, $result->set, Version::current());

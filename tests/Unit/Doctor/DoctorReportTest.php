@@ -123,3 +123,17 @@ it('loads the configured suppression file, or nothing when it is missing or disa
         @unlink($path);
     }
 });
+
+it('falls back to the default file when a config published before suppressions has no key for it', function () {
+    // mergeConfigFrom merges only the top level, so a published `doctor` array
+    // from an older release replaces the packaged one, key and all.
+    config()->set('truss.doctor', ['preset' => 'recommended']);
+
+    expect((new DoctorReport)->suppressionPath())->toBe(base_path('truss-doctor-ignore.json'));
+});
+
+it('reads no file when the key is present and null', function () {
+    config()->set('truss.doctor', ['preset' => 'recommended', 'suppressions' => null]);
+
+    expect((new DoctorReport)->suppressionPath())->toBeNull();
+});

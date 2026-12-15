@@ -53,7 +53,8 @@ final class ExportCommand extends ConnectionCommand
             ->addOption('no-annotations', null, InputOption::VALUE_NONE, 'Strip config and database annotations from the export')
             ->addOption('mermaid', null, InputOption::VALUE_REQUIRED, 'html only: inline (self-contained, default) or cdn (small file, needs a network)', 'inline')
             ->addOption('output', null, InputOption::VALUE_REQUIRED, 'Write to this file instead of stdout')
-            ->addOption('check', null, InputOption::VALUE_NONE, 'Exit non-zero if --output would change; writes nothing');
+            ->addOption('check', null, InputOption::VALUE_NONE, 'Exit non-zero if --output would change; writes nothing')
+            ->addOption('suppressions', null, InputOption::VALUE_REQUIRED, 'html only: the doctor suppression file (defaults to truss-doctor-ignore.json in the working directory)');
     }
 
     protected function handle(InputInterface $input, OutputInterface $output, Container $container): int
@@ -97,7 +98,10 @@ final class ExportCommand extends ConnectionCommand
             return self::INVALID;
         }
 
+        $suppressions = $input->getOption('suppressions');
+
         $builder = $container->make(TrussManager::class)->snapshot()
+            ->outsideApplication(is_string($suppressions) && trim($suppressions) !== '' ? trim($suppressions) : null)
             ->only($this->list($input, 'tables'))
             ->except($this->list($input, 'exclude'));
 

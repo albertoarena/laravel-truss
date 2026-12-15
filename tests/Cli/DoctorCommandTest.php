@@ -18,7 +18,19 @@ use Symfony\Component\Console\Command\Command;
  * what makes the default exit code 1 here rather than 0.
  */
 
+beforeEach(function (): void {
+    // The binary reads truss-doctor-ignore.json from the working directory, so
+    // every test runs from an empty one: a stray file in the repository root
+    // must not change what these tests see.
+    $this->previousDirectory = (string) getcwd();
+    $this->emptyDirectory = sys_get_temp_dir().'/truss-cli-doctor-'.uniqid();
+    mkdir($this->emptyDirectory);
+    chdir($this->emptyDirectory);
+});
+
 afterEach(function (): void {
+    chdir($this->previousDirectory);
+    @rmdir($this->emptyDirectory);
     Container::setInstance(null);
     Facade::clearResolvedInstances();
     Facade::setFacadeApplication(null);

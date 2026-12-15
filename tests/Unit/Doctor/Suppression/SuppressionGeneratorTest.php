@@ -74,3 +74,23 @@ it('writes one entry for a finding reported twice', function () {
 
     expect($result->set->entries())->toHaveCount(1);
 });
+
+it('keeps the entries the caller marks as inactive, and does not count them as removed', function () {
+    $existing = new SuppressionSet(
+        $inactive = new Suppression('TRUSS-TYP-009', 'users', 'uuid', 'mysql'),
+        new Suppression('TRUSS-IDX-001', 'gone', null, 'mysql'),
+    );
+
+    $result = (new SuppressionGenerator)->generate(
+        new FindingCollection(generatorFinding('posts')),
+        $existing,
+        'mysql',
+        null,
+        keep: [$inactive],
+    );
+
+    expect($result->set->entries())->toEqual([
+        $inactive,
+        new Suppression('TRUSS-IDX-001', 'posts', null, 'mysql'),
+    ])->and($result->removed)->toBe(1);
+});

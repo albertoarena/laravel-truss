@@ -1,0 +1,32 @@
+{
+    "findings": [
+        {
+            "code": "TRUSS-INT-001",
+            "severity": "error",
+            "connection": "testing",
+            "table": "ledger",
+            "column": null,
+            "message": "Table \"ledger\" has no primary key.",
+            "hint": "A primary key uniquely identifies each row. Without one, updates and deletes are unreliable, replication and many tools struggle, and Eloquent cannot address a model.",
+            "suggestion": null,
+            "fingerprint": "d452419414c7665732d67877fb105ce0c765517697f2116138cd50b4997e9337"
+        },
+        {
+            "code": "TRUSS-IDX-001",
+            "severity": "error",
+            "connection": "testing",
+            "table": "posts",
+            "column": "member_id",
+            "message": "Foreign key column \"posts.member_id\" has no index, so joins and cascades scan the table.",
+            "hint": "This engine does not index foreign keys automatically. Add an index on the column so lookups and cascades stay fast.",
+            "suggestion": null,
+            "fingerprint": "0cd4c794f3e119c474fcb37584efa1f45ed8e0e4770652e526f67f993b8c9ce8"
+        }
+    ],
+    "summary": {
+        "total": 2,
+        "error": 2,
+        "warning": 0,
+        "info": 0
+    }
+}

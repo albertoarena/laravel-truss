@@ -54,7 +54,7 @@ class GetStructuralReview extends Tool
         // list is short because findings were accepted, or when it is complete
         // because the file could not be read.
         if ($unreadable) {
-            $payload['note'] = 'The suppression file is unreadable, so this review applies none: suppression file unreadable, all findings shown.';
+            $payload['note'] = 'The suppression file could not be read, so this review shows every finding.';
         } elseif ($findings->suppressed() !== null) {
             $payload['note'] = count($findings->suppressed()).' finding(s) are accepted in the suppression file, not absent: they still exist in the schema and are left out of this list.';
         }

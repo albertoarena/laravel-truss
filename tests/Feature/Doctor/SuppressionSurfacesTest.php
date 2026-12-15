@@ -88,7 +88,8 @@ it('tells an MCP client when the file is unreadable, so no finding reads as new'
 
     TrussSchemaServer::tool(GetStructuralReview::class)
         ->assertOk()
-        ->assertSee('suppression file unreadable, all findings shown')
+        ->assertSee('The suppression file could not be read, so this review shows every finding.')
+        ->assertDontSee('unreadable, all findings shown')
         ->assertSee('TRUSS-INT-001');
 });
 
@@ -113,4 +114,27 @@ it('leaves the formats that carry no doctor report alone when the file is malfor
     file_put_contents($this->ignoreFile, '{not json');
 
     expect(Artisan::call('truss:export', ['--format' => 'dbml']))->toBe(0);
+});
+
+it('warns about a malformed file once, not on every page load', function (): void {
+    file_put_contents($this->ignoreFile, '{not json');
+    Log::spy();
+
+    Truss::payload();
+    Truss::payload();
+    TrussSchemaServer::tool(GetStructuralReview::class)->assertOk();
+
+    Log::shouldHaveReceived('warning')->once();
+});
+
+it('warns again once the malformed file changes', function (): void {
+    file_put_contents($this->ignoreFile, '{not json');
+    Log::spy();
+
+    Truss::payload();
+    file_put_contents($this->ignoreFile, '{still not json');
+    clearstatcache();
+    Truss::payload();
+
+    Log::shouldHaveReceived('warning')->twice();
 });

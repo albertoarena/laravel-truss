@@ -126,3 +126,12 @@ it('reports a suppressed finding as skipped, which neither fails nor hides it', 
         ->not->toContain('classname="TRUSS-INT-001" name="(no findings)"')
         ->and(junitIsValid($xml))->toBeTrue();
 });
+
+it('replaces the two noncharacters XML 1.0 also forbids', function () {
+    $xml = (new JunitFormatter(junitRules(), Severity::Error, 'mysql'))->format(new FindingCollection(
+        junitFinding(message: "a\u{FFFE}b\u{FFFF}c"),
+    ));
+
+    expect($xml)->not->toContain("\u{FFFE}")->not->toContain("\u{FFFF}")
+        ->and(junitIsValid($xml))->toBeTrue();
+});

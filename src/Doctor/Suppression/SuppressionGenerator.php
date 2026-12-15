@@ -12,15 +12,17 @@ use AlbertoArena\Truss\Doctor\FindingCollection;
  * Every current finding becomes an entry. The existing entries in this run's
  * scope (its driver, and its connection when one is given) are replaced rather
  * than merged, so an entry the schema no longer produces is removed and
- * counted, instead of piling up. Entries for another driver or connection are
- * kept as they are.
+ * counted, instead of piling up. Entries for another driver or connection,
+ * and entries the config only hides, are kept as they are.
  */
 final class SuppressionGenerator
 {
     /**
      * @param  string|null  $connection  recorded on each entry, for applications with more than one connection
+     * @param  list<Suppression>  $keep  in-scope entries to keep as they are: the ones a review calls inactive, which
+     *                                   the run cannot produce because the config hides them, not because they are fixed
      */
-    public function generate(FindingCollection $findings, ?SuppressionSet $existing, string $driver, ?string $connection): GeneratedSuppressions
+    public function generate(FindingCollection $findings, ?SuppressionSet $existing, string $driver, ?string $connection, array $keep = []): GeneratedSuppressions
     {
         $counts = ['error' => 0, 'warning' => 0, 'info' => 0];
         $entries = [];
@@ -39,7 +41,7 @@ final class SuppressionGenerator
         $removed = 0;
 
         foreach ($existing?->entries() ?? [] as $old) {
-            if (! $old->appliesTo($driver, $connection)) {
+            if (! $old->appliesTo($driver, $connection) || in_array($old, $keep, false)) {
                 $kept[] = $old;
 
                 continue;

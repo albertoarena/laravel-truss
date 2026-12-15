@@ -21,7 +21,18 @@ use Symfony\Component\Console\Command\Command;
  * hardcoding a number the other does not know about.
  */
 
+beforeEach(function (): void {
+    // The HTML export reads truss-doctor-ignore.json from the working
+    // directory, so every test runs from an empty one.
+    $this->previousDirectory = (string) getcwd();
+    $this->emptyDirectory = sys_get_temp_dir().'/truss-cli-export-'.uniqid();
+    mkdir($this->emptyDirectory);
+    chdir($this->emptyDirectory);
+});
+
 afterEach(function (): void {
+    chdir($this->previousDirectory);
+    @rmdir($this->emptyDirectory);
     Container::setInstance(null);
     Facade::clearResolvedInstances();
     Facade::setFacadeApplication(null);
@@ -155,4 +166,44 @@ it('has no --connection option, because one invocation reads one database', func
 
     expect($definition->hasOption('connection'))->toBeFalse()
         ->and($definition->hasOption('dsn'))->toBeTrue();
+});
+
+function cliHtmlDoctor(array $options): array
+{
+    $file = (string) tempnam(sys_get_temp_dir(), 'truss-cli-html-');
+    $tester = trussCliTester('export');
+    $status = $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--format' => 'html', '--output' => $file] + $options, ['capture_stderr_separately' => true]);
+    $html = (string) file_get_contents($file);
+    @unlink($file);
+
+    if ($status !== Command::SUCCESS) {
+        return ['status' => $status, 'stderr' => $tester->getErrorOutput()];
+    }
+
+    preg_match('#<script type="application/json" data-truss-payload>(.*?)</script>#s', $html, $matches);
+
+    return ['status' => $status, 'doctor' => json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR)['doctor']];
+}
+
+it('applies the file given with --suppressions to the HTML export, ignoring the connection filter', function (): void {
+    // The binary's connection is always `truss`, so an entry that names the
+    // application's connection must still apply, as it does in `truss doctor`.
+    $path = sys_get_temp_dir().'/truss-cli-ignore-'.uniqid().'.json';
+    file_put_contents($path, '{"suppressions": [{"code": "TRUSS-IDX-001", "table": "orders", "column": "user_id", "driver": "sqlite", "connection": "mysql"}]}');
+
+    $result = cliHtmlDoctor(['--suppressions' => $path]);
+    @unlink($path);
+
+    expect($result['status'])->toBe(Command::SUCCESS)
+        ->and($result['doctor']['summary'])->toMatchArray(['suppressed' => 1]);
+});
+
+it('refuses an HTML export with a malformed suppression file', function (): void {
+    $path = sys_get_temp_dir().'/truss-cli-ignore-'.uniqid().'.json';
+    file_put_contents($path, '{not json');
+
+    $result = cliHtmlDoctor(['--suppressions' => $path]);
+    @unlink($path);
+
+    expect($result['status'])->toBe(2)->and($result['stderr'])->toContain($path);
 });

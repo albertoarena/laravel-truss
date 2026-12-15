@@ -236,12 +236,46 @@ it('refuses to generate and review in one run', function () {
     $this->artisan('truss:doctor', ['--generate-suppressions' => true, '--review-suppressions' => true])->assertExitCode(2);
 });
 
-it('refuses to generate when suppressions are turned off', function () {
+it('refuses to generate when suppressions are turned off, without offering an option artisan lacks', function () {
     config()->set('truss.doctor.suppressions', null);
 
     $this->artisan('truss:doctor', ['--generate-suppressions' => true])
-        ->expectsOutputToContain('turned off')
+        ->expectsOutputToContain('set truss.doctor.suppressions to a file path')
+        ->doesntExpectOutputToContain('--suppressions=')
         ->assertExitCode(2);
+});
+
+it('refuses --preset with --generate-suppressions', function () {
+    $path = doctorIgnorePath();
+
+    $this->artisan('truss:doctor', ['--generate-suppressions' => true, '--preset' => 'none'])->assertExitCode(2);
+
+    expect(file_exists($path))->toBeFalse();
+});
+
+it('keeps the entries the config only hides when it regenerates', function () {
+    $path = doctorIgnorePath();
+    $driver = DB::connection('testing')->getDriverName();
+    Schema::create('flags', fn ($table) => $table->string('is_active')->primary());
+    config()->set('truss.doctor.rules', ['TRUSS-INT-001' => false]);
+
+    try {
+        file_put_contents($path, json_encode(['suppressions' => [
+            ['code' => 'TRUSS-TYP-002', 'table' => 'flags', 'column' => 'is_active', 'driver' => $driver], // strict-only rule
+            ['code' => 'TRUSS-INT-001', 'table' => 'ledger', 'column' => null, 'driver' => $driver],       // disabled rule
+            ['code' => 'TRUSS-INT-001', 'table' => 'gone', 'column' => null, 'driver' => $driver],         // really gone
+        ]]));
+
+        $this->artisan('truss:doctor', ['--generate-suppressions' => true])
+            ->expectsOutputToContain('Removed 1 entry that the schema no longer produces.')
+            ->assertExitCode(0);
+
+        $tables = array_column(json_decode((string) file_get_contents($path), true)['suppressions'], 'table');
+
+        expect($tables)->toContain('flags')->toContain('ledger')->not->toContain('gone');
+    } finally {
+        @unlink($path);
+    }
 });
 
 it('refuses to overwrite a malformed suppression file', function () {
@@ -296,8 +330,9 @@ it('reviews against every rule, so a preset, a disabled rule or an ignore never 
         ]]));
 
         $this->artisan('truss:doctor', ['--review-suppressions' => true, '--fail-on' => 'info', '--preset' => 'recommended'])
-            ->expectsOutputToContain('1 live, 1 inactive, 0 stale, 0 not compared')
+            ->expectsOutputToContain('0 live, 2 inactive, 0 stale, 0 not compared')
             ->expectsOutputToContain('Inactive (its rule is disabled in config): TRUSS-INT-001 ledger')
+            ->expectsOutputToContain('Inactive (its rule is not in the recommended preset): TRUSS-TYP-002 flags.is_active')
             ->assertExitCode(0);
     } finally {
         @unlink($path);

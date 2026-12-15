@@ -149,3 +149,10 @@ it('gives the written file the usual permissions, not owner-only', function () {
 
     expect(fileperms($path) & 0777)->toBe(0666 & ~umask());
 });
+
+it('says the list is missing for an empty object, not that the file is not an object', function () {
+    $path = suppressionPath();
+    file_put_contents($path, '{}');
+
+    expect(fn () => SuppressionFile::read($path))->toThrow(InvalidSuppressionFile::class, 'expected a "suppressions" list');
+});

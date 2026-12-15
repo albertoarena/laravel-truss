@@ -6,6 +6,7 @@ namespace AlbertoArena\Truss\Doctor\Suppression;
 
 use JsonException;
 use RuntimeException;
+use stdClass;
 
 /**
  * Reads and writes `truss-doctor-ignore.json`, the file a team commits to accept
@@ -34,14 +35,17 @@ final class SuppressionFile
         }
 
         try {
-            $data = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+            $decoded = json_decode($contents, false, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $e) {
             throw InvalidSuppressionFile::at($path, $e->getMessage().'.');
         }
 
-        if (! is_array($data) || array_is_list($data)) {
+        // Decoded as objects first: as an array, `{}` and `[]` look the same.
+        if (! $decoded instanceof stdClass) {
             throw InvalidSuppressionFile::at($path, 'expected a JSON object.');
         }
+
+        $data = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
 
         if (! isset($data['suppressions']) || ! is_array($data['suppressions']) || ! array_is_list($data['suppressions'])) {
             throw InvalidSuppressionFile::at($path, 'expected a "suppressions" list.');

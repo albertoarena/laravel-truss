@@ -1,0 +1,21 @@
+{
+    "findings": [
+        {
+            "code": "TRUSS-IDX-001",
+            "severity": "error",
+            "connection": "truss",
+            "table": "orders",
+            "column": "user_id",
+            "message": "Foreign key column \"orders.user_id\" has no index, so joins and cascades scan the table.",
+            "hint": "This engine does not index foreign keys automatically. Add an index on the column so lookups and cascades stay fast.",
+            "suggestion": null,
+            "fingerprint": "5559a572f9b9473a1bb60e647ea9b149bc94c03fdd3bb83ee46e8c2030cb2b16"
+        }
+    ],
+    "summary": {
+        "total": 1,
+        "error": 1,
+        "warning": 0,
+        "info": 0
+    }
+}
