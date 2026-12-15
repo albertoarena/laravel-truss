@@ -100,6 +100,14 @@ final class ExportCommand extends ConnectionCommand
 
         $suppressions = $input->getOption('suppressions');
 
+        // Only the HTML export carries a doctor report, so the file would be
+        // read for nothing. Say so instead of ignoring the option.
+        if (is_string($suppressions) && trim($suppressions) !== '' && $format !== 'html') {
+            $errors->writeln('<error>--suppressions applies only to --format=html.</error>');
+
+            return self::INVALID;
+        }
+
         $builder = $container->make(TrussManager::class)->snapshot()
             ->outsideApplication(is_string($suppressions) && trim($suppressions) !== '' ? trim($suppressions) : null)
             ->only($this->list($input, 'tables'))

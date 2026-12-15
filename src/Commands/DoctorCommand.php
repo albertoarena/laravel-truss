@@ -70,7 +70,7 @@ class DoctorCommand extends Command
         $review = (bool) $this->option('review-suppressions');
         $filtered = $this->option('table') !== null || $this->categories('only') !== [] || $this->categories('skip') !== [];
 
-        if (($refusal = SuppressionText::refusal($generate, $review, $format, $filtered, $this->option('preset') !== null)) !== null) {
+        if (($refusal = SuppressionText::refusal($generate, $review, $format, $filtered, trim((string) $this->option('preset')) !== '')) !== null) {
             $this->error($refusal);
 
             return 2;

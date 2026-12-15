@@ -98,6 +98,9 @@ final class DoctorReport
             $this->driverFor($connection),
             $entryConnection,
             $keep,
+            // The same scope review uses, so an entry review calls "not
+            // compared" is never removed here.
+            scope: $applicationConnection ? $connection : null,
         );
     }
 
@@ -179,9 +182,10 @@ final class DoctorReport
     }
 
     /**
-     * Log a malformed file once per version of its contents, not on every
-     * dashboard load. When the cache cannot be reached, log anyway: a repeated
-     * warning is better than none.
+     * Log a malformed file at most once an hour for each version of its
+     * contents, not on every dashboard load. A cache that cannot be reached or
+     * cannot remember means a warning on every load: a repeated warning is
+     * better than none.
      */
     private function warnOnce(InvalidSuppressionFile $e): void
     {
@@ -189,14 +193,18 @@ final class DoctorReport
         $key = 'truss:doctor:suppressions-warned:'.sha1($path.'|'.(string) @file_get_contents($path));
 
         try {
-            $first = Cache::add($key, true, 3600);
+            if (Cache::has($key)) {
+                return;
+            }
+
+            // Not add(): on a store that cannot remember (the null store),
+            // add() returns false, which would read as "already logged".
+            Cache::put($key, true, 3600);
         } catch (Throwable) {
-            $first = true;
+            // Fall through and log.
         }
 
-        if ($first) {
-            Log::warning($e->getMessage().' Truss shows every finding until the file is fixed.');
-        }
+        Log::warning($e->getMessage().' Truss shows every finding until the file is fixed.');
     }
 
     /**

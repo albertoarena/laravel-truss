@@ -138,3 +138,16 @@ it('warns again once the malformed file changes', function (): void {
 
     Log::shouldHaveReceived('warning')->twice();
 });
+
+it('still logs a malformed file on a cache store that cannot remember anything', function (): void {
+    // The null store has no add(), so Repository::add() falls back to put(),
+    // which returns false there. That must mean "log", not "already logged".
+    config()->set('cache.stores.null', ['driver' => 'null']);
+    config()->set('cache.default', 'null');
+    file_put_contents($this->ignoreFile, '{not json');
+    Log::spy();
+
+    Truss::payload();
+
+    Log::shouldHaveReceived('warning')->once();
+});

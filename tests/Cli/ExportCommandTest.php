@@ -207,3 +207,11 @@ it('refuses an HTML export with a malformed suppression file', function (): void
 
     expect($result['status'])->toBe(2)->and($result['stderr'])->toContain($path);
 });
+
+it('refuses --suppressions with a format that carries no doctor report', function (): void {
+    $tester = trussCliTester('export');
+
+    $status = $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--format' => 'dbml', '--suppressions' => 'x.json'], ['capture_stderr_separately' => true]);
+
+    expect($status)->toBe(2)->and($tester->getErrorOutput())->toContain('--format=html');
+});

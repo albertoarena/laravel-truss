@@ -94,3 +94,19 @@ it('keeps the entries the caller marks as inactive, and does not count them as r
         new Suppression('TRUSS-IDX-001', 'posts', null, 'mysql'),
     ])->and($result->removed)->toBe(1);
 });
+
+it('scopes its replacement by the run connection, not by the connection it records', function () {
+    // A single-connection app records no connection on new entries, but an
+    // entry written for another connection is out of this run's scope.
+    $other = new Suppression('TRUSS-IDX-001', 'gone', null, 'mysql', 'reporting');
+
+    $result = (new SuppressionGenerator)->generate(
+        new FindingCollection(generatorFinding('posts')),
+        new SuppressionSet($other),
+        'mysql',
+        null,
+        scope: 'main',
+    );
+
+    expect($result->set->entries())->toContain($other)->and($result->removed)->toBe(0);
+});

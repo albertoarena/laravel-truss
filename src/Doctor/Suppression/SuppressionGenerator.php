@@ -21,8 +21,10 @@ final class SuppressionGenerator
      * @param  string|null  $connection  recorded on each entry, for applications with more than one connection
      * @param  list<Suppression>  $keep  in-scope entries to keep as they are: the ones a review calls inactive, which
      *                                   the run cannot produce because the config hides them, not because they are fixed
+     * @param  string|null  $scope  the connection this run covers, which decides the entries it replaces; null
+     *                              when it covers every connection (the binary). Defaults to $connection.
      */
-    public function generate(FindingCollection $findings, ?SuppressionSet $existing, string $driver, ?string $connection, array $keep = []): GeneratedSuppressions
+    public function generate(FindingCollection $findings, ?SuppressionSet $existing, string $driver, ?string $connection, array $keep = [], ?string $scope = null): GeneratedSuppressions
     {
         $counts = ['error' => 0, 'warning' => 0, 'info' => 0];
         $entries = [];
@@ -39,9 +41,10 @@ final class SuppressionGenerator
 
         $kept = [];
         $removed = 0;
+        $scope ??= $connection;
 
         foreach ($existing?->entries() ?? [] as $old) {
-            if (! $old->appliesTo($driver, $connection) || in_array($old, $keep, false)) {
+            if (! $old->appliesTo($driver, $scope) || in_array($old, $keep, false)) {
                 $kept[] = $old;
 
                 continue;

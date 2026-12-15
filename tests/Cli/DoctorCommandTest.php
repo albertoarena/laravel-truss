@@ -268,3 +268,13 @@ it('refuses to generate from a filtered run with exit code 2', function (): void
 
     expect($status)->toBe(2);
 });
+
+it('refuses --preset with --generate-suppressions', function (): void {
+    $tester = trussCliTester('doctor');
+
+    $status = $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--generate-suppressions' => true, '--preset' => 'none'], ['capture_stderr_separately' => true]);
+
+    expect($status)->toBe(2)
+        ->and($tester->getErrorOutput())->toContain('--preset')
+        ->and(file_exists('truss-doctor-ignore.json'))->toBeFalse();
+});

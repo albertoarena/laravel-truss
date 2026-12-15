@@ -361,3 +361,52 @@ it('says there is nothing to review when there is no file', function () {
         ->expectsOutputToContain('Nothing to review')
         ->assertExitCode(0);
 });
+
+it('ignores an empty --preset when it generates', function () {
+    $path = doctorIgnorePath();
+
+    try {
+        $this->artisan('truss:doctor', ['--generate-suppressions' => true, '--preset' => ''])->assertExitCode(0);
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('keeps an entry for an excluded table when it regenerates', function () {
+    $path = doctorIgnorePath();
+    $driver = DB::connection('testing')->getDriverName();
+    config()->set('truss.doctor.exclude', ['ledger']);
+
+    try {
+        file_put_contents($path, json_encode(['suppressions' => [
+            ['code' => 'TRUSS-INT-001', 'table' => 'ledger', 'column' => null, 'driver' => $driver],
+        ]]));
+
+        $this->artisan('truss:doctor', ['--generate-suppressions' => true])
+            ->doesntExpectOutputToContain('Removed')
+            ->assertExitCode(0);
+
+        expect(array_column(json_decode((string) file_get_contents($path), true)['suppressions'], 'table'))->toContain('ledger');
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('keeps an entry for another connection in a single-connection application', function () {
+    $path = doctorIgnorePath();
+    $driver = DB::connection('testing')->getDriverName();
+
+    try {
+        file_put_contents($path, json_encode(['suppressions' => [
+            ['code' => 'TRUSS-INT-001', 'table' => 'gone', 'column' => null, 'driver' => $driver, 'connection' => 'reporting'],
+        ]]));
+
+        $this->artisan('truss:doctor', ['--generate-suppressions' => true])
+            ->doesntExpectOutputToContain('Removed')
+            ->assertExitCode(0);
+
+        expect(array_column(json_decode((string) file_get_contents($path), true)['suppressions'], 'table'))->toContain('gone');
+    } finally {
+        @unlink($path);
+    }
+});
