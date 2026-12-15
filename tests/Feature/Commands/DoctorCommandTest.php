@@ -98,3 +98,10 @@ it('never writes a step summary for another format', function () {
         @unlink($path);
     }
 });
+
+it('writes a JUnit report with --format=junit', function () {
+    $this->artisan('truss:doctor', ['--format' => 'junit'])
+        ->expectsOutputToContain('<testsuite name="testing"')
+        ->expectsOutputToContain('<testcase classname="TRUSS-INT-001" name="ledger">')
+        ->assertExitCode(1);
+});

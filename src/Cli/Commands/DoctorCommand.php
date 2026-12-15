@@ -49,7 +49,7 @@ final class DoctorCommand extends ConnectionCommand
             ->addOption('only', null, InputOption::VALUE_REQUIRED, 'Only these categories, comma-separated (integrity,index,type)')
             ->addOption('skip', null, InputOption::VALUE_REQUIRED, 'Skip these categories, comma-separated')
             ->addOption('preset', null, InputOption::VALUE_REQUIRED, 'recommended, strict, or none (defaults to config)')
-            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'console or json', 'console')
+            ->addOption('format', null, InputOption::VALUE_REQUIRED, 'console, json, github, or junit', 'console')
             ->addOption('fail-on', null, InputOption::VALUE_REQUIRED, 'error, warning, info, or never (defaults to config)');
     }
 

@@ -241,6 +241,18 @@ it('prints the same GitHub annotations through both surfaces', function (): void
         ->and($report['cli'])->toContain('::error title=TRUSS-IDX-001');
 });
 
+it('prints the same JUnit report through both surfaces apart from the suite name', function (): void {
+    // The suite is named after the connection, which the binary always calls
+    // `truss`. Every other byte must agree.
+    $report = parityDoctor('junit', $this->database);
+
+    $unnamed = static fn (string $xml): string => (string) preg_replace('/<testsuite name="[^"]*"/', '<testsuite name=""', $xml);
+
+    expect($unnamed(trim($report['cli'])))->toBe($unnamed(trim($report['artisan'])))
+        ->and($report['cli'])->toContain('<testsuite name="truss"')
+        ->and($report['cli'])->toContain('classname="TRUSS-IDX-001"');
+});
+
 it('finds the same things in the same order, which is the half an order-blind test would miss', function (): void {
     // The plan asks for the findings AND their ordering, because a report whose
     // rows are right but shuffled is still a different artifact to anything

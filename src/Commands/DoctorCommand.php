@@ -34,7 +34,7 @@ class DoctorCommand extends Command
         {--only= : Only these categories, comma-separated (integrity,index,type)}
         {--skip= : Skip these categories, comma-separated}
         {--preset= : recommended, strict, or none (defaults to config)}
-        {--format=console : console or json}
+        {--format=console : console, json, github, or junit}
         {--fail-on= : error, warning, info, or never (defaults to config)}';
 
     protected $description = 'Review the database structure for problems (structure only)';

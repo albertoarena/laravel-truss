@@ -25,7 +25,7 @@ final class DoctorFormats
      */
     public static function names(): array
     {
-        return ['console', 'json', 'github'];
+        return ['console', 'json', 'github', 'junit'];
     }
 
     public static function isValid(string $format): bool
@@ -43,6 +43,7 @@ final class DoctorFormats
             'console' => new ConsoleFormatter,
             'json' => new JsonFormatter,
             'github' => new GithubFormatter(self::stepSummaryPath()),
+            'junit' => new JunitFormatter($rules, $failOn, $connection),
             default => throw new InvalidArgumentException("Unknown doctor format [{$format}]."),
         };
     }

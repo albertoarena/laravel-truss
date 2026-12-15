@@ -6,6 +6,7 @@ use AlbertoArena\Truss\Doctor\Formatters\ConsoleFormatter;
 use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
 use AlbertoArena\Truss\Doctor\Formatters\GithubFormatter;
 use AlbertoArena\Truss\Doctor\Formatters\JsonFormatter;
+use AlbertoArena\Truss\Doctor\Formatters\JunitFormatter;
 use AlbertoArena\Truss\Doctor\Severity;
 
 /*
@@ -14,7 +15,7 @@ use AlbertoArena\Truss\Doctor\Severity;
  */
 
 it('accepts every supported format and nothing else', function () {
-    expect(DoctorFormats::names())->toBe(['console', 'json', 'github'])
+    expect(DoctorFormats::names())->toBe(['console', 'json', 'github', 'junit'])
         ->and(DoctorFormats::isValid('json'))->toBeTrue()
         ->and(DoctorFormats::isValid('nope'))->toBeFalse()
         ->and(DoctorFormats::isValid(''))->toBeFalse();
@@ -28,6 +29,7 @@ it('builds the formatter for a format', function (string $format, string $class)
     ['console', ConsoleFormatter::class],
     ['json', JsonFormatter::class],
     ['github', GithubFormatter::class],
+    ['junit', JunitFormatter::class],
 ]);
 
 it('refuses to build an unknown format', function () {

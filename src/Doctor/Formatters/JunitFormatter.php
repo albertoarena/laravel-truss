@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlbertoArena\Truss\Doctor\Formatters;
+
+use AlbertoArena\Truss\Doctor\Contracts\Formatter;
+use AlbertoArena\Truss\Doctor\Contracts\Rule;
+use AlbertoArena\Truss\Doctor\Finding;
+use AlbertoArena\Truss\Doctor\FindingCollection;
+use AlbertoArena\Truss\Doctor\Severity;
+
+/**
+ * JUnit XML, the test report format most CI systems can read.
+ *
+ * One suite per connection. Every active rule is a check: a rule with no
+ * findings is one passing test case, so a clean run reads as passing checks
+ * rather than an empty report. Each finding is its own test case, and it is a
+ * failure only at or above the fail level, so the CI test report and the exit
+ * code always agree.
+ *
+ * Built as text, with no XML extension: Debian and Ubuntu ship XMLWriter in a
+ * separate package, Laravel does not need it, and a missing extension would be
+ * a fatal error instead of a report. Every value is escaped, and characters
+ * that XML 1.0 forbids even when escaped are replaced first, because a single
+ * one makes a CI system reject the whole report.
+ */
+final class JunitFormatter implements Formatter
+{
+    private const REPLACEMENT = "\u{FFFD}";
+
+    /**
+     * @param  list<Rule>  $rules  the active rules, in report order
+     * @param  Severity|null  $failOn  null when the run never fails
+     */
+    public function __construct(
+        private readonly array $rules,
+        private readonly ?Severity $failOn,
+        private readonly string $connection,
+    ) {}
+
+    public function format(FindingCollection $findings): string
+    {
+        $cases = [];
+        $failures = 0;
+
+        foreach ($this->groups($findings) as $code => $group) {
+            if ($group === []) {
+                $cases[] = '    <testcase classname="'.$this->escape($code).'" name="(no findings)"/>';
+
+                continue;
+            }
+
+            foreach ($group as $finding) {
+                $failed = $this->fails($finding);
+                $failures += $failed ? 1 : 0;
+                $cases[] = $this->testcase($finding, $failed);
+            }
+        }
+
+        $counts = 'tests="'.count($cases).'" failures="'.$failures.'" skipped="0"';
+
+        return '<?xml version="1.0" encoding="UTF-8"?>'."\n"
+            ."<testsuites name=\"truss-doctor\" {$counts}>\n"
+            .'  <testsuite name="'.$this->escape($this->connection)."\" {$counts}>\n"
+            .($cases === [] ? '' : implode("\n", $cases)."\n")
+            ."  </testsuite>\n"
+            ."</testsuites>\n";
+    }
+
+    /**
+     * Findings grouped by rule, in the active rules' order. A rule with no
+     * findings maps to an empty list. A finding from a rule outside the active
+     * list is kept, after the active ones, rather than lost.
+     *
+     * @return array<string, list<Finding>>
+     */
+    private function groups(FindingCollection $findings): array
+    {
+        $groups = [];
+
+        foreach ($this->rules as $rule) {
+            $groups[$rule->code()] = [];
+        }
+
+        foreach ($findings as $finding) {
+            $groups[$finding->code][] = $finding;
+        }
+
+        return $groups;
+    }
+
+    private function fails(Finding $finding): bool
+    {
+        return $this->failOn !== null && $finding->severity->meetsOrExceeds($this->failOn);
+    }
+
+    private function testcase(Finding $finding, bool $failed): string
+    {
+        $location = $finding->column === null ? $finding->table : "{$finding->table}.{$finding->column}";
+        $open = '    <testcase classname="'.$this->escape($finding->code).'" name="'.$this->escape($location).'">';
+
+        $body = $failed
+            ? '      <failure type="'.$finding->severity->value.'" message="'.$this->escape($finding->message).'">'
+                .$this->escape($this->detail($finding)).'</failure>'
+            : '      <system-out>'.$this->escape("{$finding->severity->value}: {$finding->message} {$this->detail($finding)}").'</system-out>';
+
+        return $open."\n".$body."\n    </testcase>";
+    }
+
+    private function detail(Finding $finding): string
+    {
+        return $finding->suggestion === null ? $finding->hint : "{$finding->hint}\n\n{$finding->suggestion}";
+    }
+
+    /**
+     * XML-safe text. Forbidden control characters go first (tab, line feed and
+     * carriage return are allowed and kept); ENT_SUBSTITUTE then replaces
+     * invalid UTF-8 instead of returning an empty string.
+     */
+    private function escape(string $value): string
+    {
+        $value = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', self::REPLACEMENT, $value);
+
+        return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}
