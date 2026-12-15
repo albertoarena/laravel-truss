@@ -229,3 +229,35 @@ test.describe('relationship label contrast (real stylesheet)', () => {
     });
   }
 });
+
+// The Health panel's suppression notes, against the real stylesheet, in both
+// schemes: the muted count and the warning that the file could not be read.
+test.describe('suppression note contrast (real stylesheet)', () => {
+  const notes = {
+    accepted: { ...doctor, summary: { ...doctor.summary, suppressed: 2, ignored: 0 } },
+    unreadable: { ...doctor, suppressions_unreadable: true },
+  };
+
+  for (const colorScheme of ['light', 'dark']) {
+    for (const [kind, payload] of Object.entries(notes)) {
+      test(`the ${kind} note has enough contrast in ${colorScheme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.route('**/api/schema**', (route) =>
+          route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...base, doctor: payload }) }));
+        await page.goto('/tests/e2e/harness.html?css=1');
+        await expect(page.locator('#truss-canvas > svg')).toBeVisible();
+        // The real stylesheet folds the Health button into the overflow menu at
+        // this width, and the toolbar is not what this test measures.
+        await page.locator('#truss-health-btn').evaluate((button) => button.click());
+        await expect(page.locator(`.truss-health-note--${kind}`)).toBeVisible();
+
+        const results = await new AxeBuilder({ page })
+          .include(`.truss-health-note--${kind}`)
+          .withRules(['color-contrast'])
+          .analyze();
+
+        expect(report(results)).toEqual([]);
+      });
+    }
+  }
+});
