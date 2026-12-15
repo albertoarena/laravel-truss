@@ -148,3 +148,16 @@ it('reports why the step summary could not be written', function () {
 
     expect($formatter->summaryError())->toContain('/nonexistent-dir/summary.md');
 });
+
+it('ends with the suppression counts when a file was loaded', function () {
+    $output = (new GithubFormatter)->format(
+        (new FindingCollection(githubFinding()))->withSuppression(new FindingCollection(githubFinding(table: 'x')), 1),
+    );
+
+    expect($output)->toEndWith("Truss doctor: 1 accepted by the suppression file, 1 removed by ignore patterns.\n");
+});
+
+it('prints the suppression counts for a clean run when a file was loaded', function () {
+    expect((new GithubFormatter)->format((new FindingCollection)->withSuppression(new FindingCollection, 0)))
+        ->toBe("Truss doctor: 0 accepted by the suppression file, 0 removed by ignore patterns.\n");
+});

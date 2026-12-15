@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 beforeEach(function () {
@@ -104,4 +105,63 @@ it('writes a JUnit report with --format=junit', function () {
         ->expectsOutputToContain('<testsuite name="testing"')
         ->expectsOutputToContain('<testcase classname="TRUSS-INT-001" name="ledger">')
         ->assertExitCode(1);
+});
+
+function doctorSuppressionFile(array $entries): string
+{
+    $path = sys_get_temp_dir().'/truss-doctor-ignore-'.uniqid().'.json';
+    file_put_contents($path, json_encode(['truss_version' => '1.17.0', 'suppressions' => $entries]));
+    config()->set('truss.doctor.suppressions', $path);
+
+    return $path;
+}
+
+it('accepts a finding listed in the suppression file and says so', function () {
+    $driver = DB::connection('testing')->getDriverName();
+    $path = doctorSuppressionFile([['code' => 'TRUSS-INT-001', 'table' => 'ledger', 'column' => null, 'driver' => $driver]]);
+
+    try {
+        $this->artisan('truss:doctor')
+            ->expectsOutputToContain('Suppressed: 1 accepted by the suppression file')
+            ->doesntExpectOutputToContain('TRUSS-INT-001')
+            ->assertExitCode(0);
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('reports a malformed suppression file and exits 2', function () {
+    $path = sys_get_temp_dir().'/truss-doctor-ignore-'.uniqid().'.json';
+    file_put_contents($path, '{not json');
+    config()->set('truss.doctor.suppressions', $path);
+
+    try {
+        $this->artisan('truss:doctor')
+            ->expectsOutputToContain($path)
+            ->assertExitCode(2);
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('reads no suppression file when the setting is null', function () {
+    config()->set('truss.doctor.suppressions', null);
+
+    $this->artisan('truss:doctor')
+        ->doesntExpectOutputToContain('Suppressed:')
+        ->assertExitCode(1);
+});
+
+it('resolves a relative suppression path against the application root', function () {
+    $name = 'truss-doctor-ignore-'.uniqid().'.json';
+    file_put_contents(base_path($name), '{"suppressions": []}');
+    config()->set('truss.doctor.suppressions', $name);
+
+    try {
+        $this->artisan('truss:doctor')
+            ->expectsOutputToContain('Suppressed: 0 accepted by the suppression file')
+            ->assertExitCode(1);
+    } finally {
+        @unlink(base_path($name));
+    }
 });

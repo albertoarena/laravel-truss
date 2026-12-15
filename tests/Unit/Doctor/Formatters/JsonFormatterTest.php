@@ -28,3 +28,19 @@ it('renders an empty finding list for a clean schema', function () {
     expect($data['findings'])->toBe([]);
     expect($data['summary']['total'])->toBe(0);
 });
+
+it('adds the suppressed count to the summary only when a file was loaded', function () {
+    $finding = new Finding('TRUSS-INT-001', Severity::Error, 'mysql', 'logs', null, 'no pk', 'hint');
+
+    $without = json_decode((new JsonFormatter)->format(new FindingCollection($finding)), true, flags: JSON_THROW_ON_ERROR);
+    $with = json_decode((new JsonFormatter)->format(
+        (new FindingCollection($finding))->withSuppression(new FindingCollection($finding, $finding), 4),
+    ), true, flags: JSON_THROW_ON_ERROR);
+    $empty = json_decode((new JsonFormatter)->format(
+        (new FindingCollection($finding))->withSuppression(new FindingCollection, 0),
+    ), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($without['summary'])->toBe(['total' => 1, 'error' => 1, 'warning' => 0, 'info' => 0])
+        ->and($with['summary'])->toBe(['total' => 1, 'error' => 1, 'warning' => 0, 'info' => 0, 'suppressed' => 2, 'ignored' => 4])
+        ->and($empty['summary'])->toBe(['total' => 1, 'error' => 1, 'warning' => 0, 'info' => 0, 'suppressed' => 0, 'ignored' => 0]);
+});

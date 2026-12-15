@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace AlbertoArena\Truss\Doctor;
 
 use AlbertoArena\Truss\Doctor\Contracts\Rule;
+use AlbertoArena\Truss\Doctor\Suppression\InvalidSuppressionFile;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionFile;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionSet;
+use Illuminate\Container\Container;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -27,6 +31,8 @@ final class DoctorReport
      * @param  array<string, mixed>  $snapshot
      * @param  list<string>  $only  category tokens to keep
      * @param  list<string>  $skip  category tokens to drop
+     * @param  SuppressionSet|null  $suppressions  the loaded suppression file, or null for none
+     * @param  bool  $applicationConnection  false for the binary, whose connection name is its own
      */
     public function for(
         string $connection,
@@ -35,6 +41,8 @@ final class DoctorReport
         array $only = [],
         array $skip = [],
         ?string $table = null,
+        ?SuppressionSet $suppressions = null,
+        bool $applicationConnection = true,
     ): FindingCollection {
         $preset ??= (string) config('truss.doctor.preset', 'recommended');
 
@@ -49,7 +57,49 @@ final class DoctorReport
             $connection,
             $this->severityOverrides(),
             (array) config('truss.doctor.ignore', []),
+            $suppressions,
+            $applicationConnection,
         );
+    }
+
+    /**
+     * The suppression file, or null when the setting is empty or the file does
+     * not exist. A relative path is resolved against the application root, or
+     * against the working directory where there is no application (the binary).
+     *
+     * @param  string|null  $path  a path that replaces the configured one
+     *
+     * @throws InvalidSuppressionFile when the file exists but is not valid
+     */
+    public function loadSuppressions(?string $path = null): ?SuppressionSet
+    {
+        $path = $this->suppressionPath($path);
+
+        return $path === null ? null : SuppressionFile::read($path);
+    }
+
+    /**
+     * The absolute suppression file path, or null when suppressions are off.
+     */
+    public function suppressionPath(?string $path = null): ?string
+    {
+        $path ??= config('truss.doctor.suppressions');
+
+        if (! is_string($path) || trim($path) === '') {
+            return null;
+        }
+
+        if (str_starts_with($path, '/') || preg_match('#^[A-Za-z]:[\\/]#', $path) === 1) {
+            return $path;
+        }
+
+        // Ask the container rather than function_exists('base_path'): the
+        // helper can be loaded where no application is bound, as in the binary.
+        $container = Container::getInstance();
+
+        return method_exists($container, 'basePath')
+            ? $container->basePath($path)
+            : getcwd().DIRECTORY_SEPARATOR.$path;
     }
 
     /**
@@ -75,7 +125,7 @@ final class DoctorReport
      * its rule's confidence and category so a client can mark heuristics and group
      * by category without a second lookup.
      *
-     * @return array{summary: array{total: int, error: int, warning: int, info: int}, findings: list<array<string, mixed>>}
+     * @return array{summary: array<string, int>, findings: list<array<string, mixed>>}
      */
     public function toArray(FindingCollection $findings): array
     {
@@ -179,7 +229,12 @@ final class DoctorReport
     }
 
     /**
-     * @return array{total: int, error: int, warning: int, info: int}
+     * The severity counts, plus `suppressed` and `ignored` only when a
+     * suppression file was loaded. Without a file the shape is exactly what it
+     * was before suppressions existed, which keeps committed HTML exports
+     * stable under `--check`.
+     *
+     * @return array<string, int>
      */
     private function summary(FindingCollection $findings): array
     {
@@ -187,6 +242,11 @@ final class DoctorReport
 
         foreach ($findings as $finding) {
             $summary[$finding->severity->value]++;
+        }
+
+        if ($findings->suppressed() !== null) {
+            $summary['suppressed'] = count($findings->suppressed());
+            $summary['ignored'] = $findings->ignoredCount();
         }
 
         return $summary;

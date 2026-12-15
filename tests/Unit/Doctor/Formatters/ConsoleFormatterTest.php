@@ -61,3 +61,24 @@ it('wraps a long message so the table stays narrow', function () {
 it('reports a clean schema', function () {
     expect((new ConsoleFormatter)->format(new FindingCollection))->toContain('no findings');
 });
+
+it('adds a suppression line after the summary when a file was loaded', function () {
+    $accepted = new FindingCollection(new Finding('TRUSS-IDX-001', Severity::Error, 'mysql', 'posts', 'user_id', 'm', 'h'));
+    $findings = (new FindingCollection(
+        new Finding('TRUSS-INT-001', Severity::Error, 'mysql', 'logs', null, 'no pk', 'hint'),
+    ))->withSuppression($accepted, 2);
+
+    expect((new ConsoleFormatter)->format($findings))->toStartWith(
+        "Truss doctor: 1 finding (1 error, 0 warning, 0 info)\n"
+        ."Suppressed: 1 accepted by the suppression file, 2 removed by ignore patterns.\n\n"
+    );
+});
+
+it('adds the suppression line to a clean run when a file was loaded', function () {
+    $findings = (new FindingCollection)->withSuppression(new FindingCollection, 0);
+
+    expect((new ConsoleFormatter)->format($findings))->toBe(
+        "Truss doctor: no findings.\n"
+        ."Suppressed: 0 accepted by the suppression file, 0 removed by ignore patterns.\n"
+    );
+});

@@ -31,7 +31,7 @@ final class ConsoleFormatter implements Formatter
     public function format(FindingCollection $findings): string
     {
         if ($findings->isEmpty()) {
-            return "Truss doctor: no findings.\n";
+            return "Truss doctor: no findings.\n".$this->suppressionLine($findings);
         }
 
         $buffer = new BufferedOutput;
@@ -66,7 +66,24 @@ final class ConsoleFormatter implements Formatter
 
         $table->render();
 
-        return $this->summaryLine($findings)."\n\n".$buffer->fetch();
+        return $this->summaryLine($findings)."\n".$this->suppressionLine($findings)."\n".$buffer->fetch();
+    }
+
+    /**
+     * What the suppression file and the ignore patterns removed, so accepted
+     * findings are never invisible. Empty when no file was loaded, which keeps
+     * the report byte-identical for everyone without one.
+     */
+    private function suppressionLine(FindingCollection $findings): string
+    {
+        $suppressed = $findings->suppressed();
+
+        if ($suppressed === null) {
+            return '';
+        }
+
+        return 'Suppressed: '.count($suppressed).' accepted by the suppression file, '
+            .$findings->ignoredCount()." removed by ignore patterns.\n";
     }
 
     private function summaryLine(FindingCollection $findings): string

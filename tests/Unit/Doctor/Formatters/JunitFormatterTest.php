@@ -115,3 +115,14 @@ it('is deterministic and carries no time attributes', function () {
         ->not->toContain('timestamp')
         ->not->toContain('time=');
 });
+
+it('reports a suppressed finding as skipped, which neither fails nor hides it', function () {
+    $xml = (new JunitFormatter(junitRules(), Severity::Error, 'mysql'))->format(
+        (new FindingCollection)->withSuppression(new FindingCollection(junitFinding()), 0),
+    );
+
+    expect($xml)->toContain('tests="3" failures="0" skipped="1"')
+        ->toContain("<testcase classname=\"TRUSS-INT-001\" name=\"users\">\n      <skipped message=\"accepted by the suppression file\"/>\n    </testcase>")
+        ->not->toContain('classname="TRUSS-INT-001" name="(no findings)"')
+        ->and(junitIsValid($xml))->toBeTrue();
+});

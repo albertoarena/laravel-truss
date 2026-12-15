@@ -11,13 +11,14 @@ use AlbertoArena\Truss\Doctor\FindingCollection;
 use AlbertoArena\Truss\Doctor\Severity;
 
 /**
- * JUnit XML, the test report format most CI systems can read.
+ * JUnit XML, the test report format that CI systems read.
  *
  * One suite per connection. Every active rule is a check: a rule with no
  * findings is one passing test case, so a clean run reads as passing checks
  * rather than an empty report. Each finding is its own test case, and it is a
  * failure only at or above the fail level, so the CI test report and the exit
- * code always agree.
+ * code always agree. A finding the suppression file accepted is a skipped
+ * case: visible in the CI report, and never a failure.
  *
  * Built as text, with no XML extension: Debian and Ubuntu ship XMLWriter in a
  * separate package, Laravel does not need it, and a missing extension would be
@@ -43,6 +44,7 @@ final class JunitFormatter implements Formatter
     {
         $cases = [];
         $failures = 0;
+        $skipped = 0;
 
         foreach ($this->groups($findings) as $code => $group) {
             if ($group === []) {
@@ -51,14 +53,21 @@ final class JunitFormatter implements Formatter
                 continue;
             }
 
-            foreach ($group as $finding) {
+            foreach ($group as [$finding, $accepted]) {
+                if ($accepted) {
+                    $skipped++;
+                    $cases[] = $this->skippedCase($finding);
+
+                    continue;
+                }
+
                 $failed = $this->fails($finding);
                 $failures += $failed ? 1 : 0;
                 $cases[] = $this->testcase($finding, $failed);
             }
         }
 
-        $counts = 'tests="'.count($cases).'" failures="'.$failures.'" skipped="0"';
+        $counts = 'tests="'.count($cases).'" failures="'.$failures.'" skipped="'.$skipped.'"';
 
         return '<?xml version="1.0" encoding="UTF-8"?>'."\n"
             ."<testsuites name=\"truss-doctor\" {$counts}>\n"
@@ -69,11 +78,12 @@ final class JunitFormatter implements Formatter
     }
 
     /**
-     * Findings grouped by rule, in the active rules' order. A rule with no
-     * findings maps to an empty list. A finding from a rule outside the active
-     * list is kept, after the active ones, rather than lost.
+     * Findings grouped by rule, in the active rules' order, each paired with
+     * whether a suppression file accepted it. A rule with no findings maps to
+     * an empty list. A finding from a rule outside the active list is kept,
+     * after the active ones, rather than lost.
      *
-     * @return array<string, list<Finding>>
+     * @return array<string, list<array{0: Finding, 1: bool}>>
      */
     private function groups(FindingCollection $findings): array
     {
@@ -84,10 +94,22 @@ final class JunitFormatter implements Formatter
         }
 
         foreach ($findings as $finding) {
-            $groups[$finding->code][] = $finding;
+            $groups[$finding->code][] = [$finding, false];
+        }
+
+        foreach ($findings->suppressed() ?? [] as $finding) {
+            $groups[$finding->code][] = [$finding, true];
         }
 
         return $groups;
+    }
+
+    private function skippedCase(Finding $finding): string
+    {
+        $location = $finding->column === null ? $finding->table : "{$finding->table}.{$finding->column}";
+
+        return '    <testcase classname="'.$this->escape($finding->code).'" name="'.$this->escape($location).'">'
+            ."\n      <skipped message=\"accepted by the suppression file\"/>\n    </testcase>";
     }
 
     private function fails(Finding $finding): bool

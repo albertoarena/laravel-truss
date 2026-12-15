@@ -12,6 +12,7 @@ use AlbertoArena\Truss\Doctor\FindingCollection;
 use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
 use AlbertoArena\Truss\Doctor\Formatters\GithubFormatter;
 use AlbertoArena\Truss\Doctor\Severity;
+use AlbertoArena\Truss\Doctor\Suppression\InvalidSuppressionFile;
 use Illuminate\Container\Container;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
@@ -50,7 +51,8 @@ final class DoctorCommand extends ConnectionCommand
             ->addOption('skip', null, InputOption::VALUE_REQUIRED, 'Skip these categories, comma-separated')
             ->addOption('preset', null, InputOption::VALUE_REQUIRED, 'recommended, strict, or none (defaults to config)')
             ->addOption('format', null, InputOption::VALUE_REQUIRED, 'console, json, github, or junit', 'console')
-            ->addOption('fail-on', null, InputOption::VALUE_REQUIRED, 'error, warning, info, or never (defaults to config)');
+            ->addOption('fail-on', null, InputOption::VALUE_REQUIRED, 'error, warning, info, or never (defaults to config)')
+            ->addOption('suppressions', null, InputOption::VALUE_REQUIRED, 'The suppression file (defaults to truss-doctor-ignore.json in the working directory)');
     }
 
     protected function handle(InputInterface $input, OutputInterface $output, Container $container): int
@@ -77,6 +79,15 @@ final class DoctorCommand extends ConnectionCommand
         }
 
         $report = new DoctorReport;
+
+        try {
+            $suppressions = $report->loadSuppressions($this->string($input, 'suppressions'));
+        } catch (InvalidSuppressionFile $e) {
+            $errors->writeln("<error>{$e->getMessage()}</error>");
+
+            return self::INVALID;
+        }
+
         $only = $this->list($input, 'only');
         $skip = $this->list($input, 'skip');
 
@@ -87,6 +98,8 @@ final class DoctorCommand extends ConnectionCommand
             $only,
             $skip,
             $this->string($input, 'table'),
+            $suppressions,
+            applicationConnection: false,
         );
 
         $formatter = $this->formatterFor($format, $report->activeRules($preset, $only, $skip), $failOn, (string) $snapshot['connection']);

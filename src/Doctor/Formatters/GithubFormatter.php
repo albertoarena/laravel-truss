@@ -42,8 +42,10 @@ final class GithubFormatter implements Formatter
     {
         $this->summaryError = null;
 
+        $suppression = $this->suppressionLine($findings);
+
         if ($findings->isEmpty()) {
-            return '';
+            return $suppression === null ? '' : $suppression."\n";
         }
 
         $summaryWritten = $this->writeStepSummary($findings);
@@ -61,7 +63,27 @@ final class GithubFormatter implements Formatter
                 .'GitHub shows at most '.self::PER_STEP_CAP." annotations of each kind per step; {$where}.";
         }
 
+        if ($suppression !== null) {
+            $lines[] = $suppression;
+        }
+
         return implode("\n", $lines)."\n";
+    }
+
+    /**
+     * A plain line with what the suppression file and the ignore patterns
+     * removed, or null when no file was loaded.
+     */
+    private function suppressionLine(FindingCollection $findings): ?string
+    {
+        $suppressed = $findings->suppressed();
+
+        if ($suppressed === null) {
+            return null;
+        }
+
+        return 'Truss doctor: '.count($suppressed).' accepted by the suppression file, '
+            .$findings->ignoredCount().' removed by ignore patterns.';
     }
 
     /**

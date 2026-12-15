@@ -20,6 +20,10 @@ it('merges the truss config under the "truss" key with expected defaults', funct
         ->and(config('truss.diagram.min_zoom'))->toBe(0.7);
 });
 
+it('reads the doctor suppression file from the application root by default', function () {
+    expect(config('truss.doctor.suppressions'))->toBe('truss-doctor-ignore.json');
+});
+
 it('follows the environment for revealing excluded tables', function () {
     // The same shape as `truss.enabled` and the `viewTruss` gate: local is
     // already open to whoever is looking, so the developer gets the reveal with

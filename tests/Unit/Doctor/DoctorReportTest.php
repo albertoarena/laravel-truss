@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use AlbertoArena\Truss\Doctor\DoctorReport;
+use AlbertoArena\Truss\Doctor\Suppression\Suppression;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionSet;
 use AlbertoArena\Truss\Tests\Support\SchemaBuilder;
+use Illuminate\Support\Facades\DB;
 
 it('runs the configured rules over a snapshot and returns findings', function () {
     $snapshot = SchemaBuilder::make('testing')
@@ -81,4 +84,42 @@ it('lists the active rules for a preset, config overrides and category filters',
         ->not->toContain('TRUSS-TYP-009')
         ->and($codes($report->activeRules('strict', only: ['type'])))
         ->each->toStartWith('TRUSS-TYP-');
+});
+
+it('adds the suppression counts to the payload summary only with a file', function () {
+    $snapshot = SchemaBuilder::make('testing')
+        ->table('ledger', fn ($t) => $t->string('note'))
+        ->table('notes', fn ($t) => $t->string('body'))
+        ->build();
+
+    $report = new DoctorReport;
+    $driver = DB::connection('testing')->getDriverName();
+
+    $without = $report->toArray($report->for('testing', $snapshot));
+    $with = $report->toArray($report->for('testing', $snapshot, suppressions: new SuppressionSet(
+        new Suppression('TRUSS-INT-001', 'ledger', null, $driver),
+    )));
+
+    expect(array_keys($without['summary']))->toBe(['total', 'error', 'warning', 'info'])
+        ->and($with['summary'])->toMatchArray(['total' => 1, 'suppressed' => 1, 'ignored' => 0]);
+});
+
+it('loads the configured suppression file, or nothing when it is missing or disabled', function () {
+    $path = sys_get_temp_dir().'/truss-doctor-ignore-'.uniqid().'.json';
+    file_put_contents($path, '{"suppressions": [{"code": "TRUSS-INT-001", "table": "ledger"}]}');
+
+    try {
+        config()->set('truss.doctor.suppressions', $path);
+        expect((new DoctorReport)->loadSuppressions()?->entries())->toHaveCount(1);
+
+        config()->set('truss.doctor.suppressions', $path.'.missing');
+        expect((new DoctorReport)->loadSuppressions())->toBeNull();
+
+        config()->set('truss.doctor.suppressions', null);
+        expect((new DoctorReport)->loadSuppressions())->toBeNull();
+
+        expect((new DoctorReport)->loadSuppressions($path)?->entries())->toHaveCount(1);
+    } finally {
+        @unlink($path);
+    }
 });

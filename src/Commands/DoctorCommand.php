@@ -13,6 +13,7 @@ use AlbertoArena\Truss\Doctor\FindingCollection;
 use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
 use AlbertoArena\Truss\Doctor\Formatters\GithubFormatter;
 use AlbertoArena\Truss\Doctor\Severity;
+use AlbertoArena\Truss\Doctor\Suppression\InvalidSuppressionFile;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -71,6 +72,15 @@ class DoctorCommand extends Command
         $this->warnIfUncached($cache);
 
         $report = new DoctorReport;
+
+        try {
+            $suppressions = $report->loadSuppressions();
+        } catch (InvalidSuppressionFile $e) {
+            $this->error($e->getMessage());
+
+            return 2;
+        }
+
         $only = $this->categories('only');
         $skip = $this->categories('skip');
 
@@ -81,6 +91,7 @@ class DoctorCommand extends Command
             $only,
             $skip,
             $this->option('table') !== null ? (string) $this->option('table') : null,
+            $suppressions,
         );
 
         $formatter = $this->formatterFor($format, $report->activeRules($preset, $only, $skip), $failOn, $snapshot['connection']);
