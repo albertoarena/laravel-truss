@@ -145,7 +145,12 @@ final class DashboardPayload
             return null;
         }
 
-        return $this->doctor->toArray($this->doctor->for($connection, $snapshot));
+        [$suppressions, $unreadable] = $this->doctor->loadSuppressionsOrWarn();
+
+        return $this->doctor->toArray(
+            $this->doctor->for($connection, $snapshot, suppressions: $suppressions),
+            $unreadable,
+        );
     }
 
     /**

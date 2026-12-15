@@ -14,6 +14,7 @@ use AlbertoArena\Truss\Doctor\Suppression\SuppressionReviewResult;
 use AlbertoArena\Truss\Doctor\Suppression\SuppressionSet;
 use Illuminate\Container\Container;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -139,6 +140,25 @@ final class DoctorReport
     }
 
     /**
+     * The suppression file for a surface that must not fail: the dashboard and
+     * the MCP tool. A malformed file is logged and applies nothing, so every
+     * finding is shown; the second value says it happened, so the surface can
+     * tell the reader why.
+     *
+     * @return array{0: SuppressionSet|null, 1: bool} the set, and whether the file was unreadable
+     */
+    public function loadSuppressionsOrWarn(): array
+    {
+        try {
+            return [$this->loadSuppressions(), false];
+        } catch (InvalidSuppressionFile $e) {
+            Log::warning($e->getMessage().' Truss shows every finding until the file is fixed.');
+
+            return [null, true];
+        }
+    }
+
+    /**
      * The absolute suppression file path, or null when suppressions are off.
      */
     public function suppressionPath(?string $path = null): ?string
@@ -185,13 +205,13 @@ final class DoctorReport
      * its rule's confidence and category so a client can mark heuristics and group
      * by category without a second lookup.
      *
-     * @return array{summary: array<string, int>, findings: list<array<string, mixed>>}
+     * @return array{summary: array<string, int>, findings: list<array<string, mixed>>, suppressions_unreadable?: true}
      */
-    public function toArray(FindingCollection $findings): array
+    public function toArray(FindingCollection $findings, bool $suppressionsUnreadable = false): array
     {
         $meta = $this->ruleMetadata();
 
-        return [
+        $payload = [
             'summary' => $this->summary($findings),
             'findings' => array_map(fn (Finding $finding): array => [
                 'code' => $finding->code,
@@ -207,6 +227,13 @@ final class DoctorReport
                 'fingerprint' => $finding->fingerprint(),
             ], $findings->all()),
         ];
+
+        // Only when it happened, so the payload keeps its shape otherwise.
+        if ($suppressionsUnreadable) {
+            $payload['suppressions_unreadable'] = true;
+        }
+
+        return $payload;
     }
 
     private function driverFor(string $connection): string

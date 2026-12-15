@@ -165,8 +165,10 @@ final class ExportBuilder
 
         return [
             'mermaidUrl' => $this->mermaidUrl,
+            // Strict: a malformed suppression file throws, and the command exits
+            // 2, rather than baking a notice into a committed document.
             'doctor' => $doctor->toArray(
-                $doctor->for($resolved['connection'], ['tables' => $resolved['tables']]),
+                $doctor->for($resolved['connection'], ['tables' => $resolved['tables']], suppressions: $doctor->loadSuppressions()),
             ),
         ];
     }

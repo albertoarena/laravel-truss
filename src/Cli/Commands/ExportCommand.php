@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlbertoArena\Truss\Cli\Commands;
 
 use AlbertoArena\Truss\Cache\SchemaCacheRepository;
+use AlbertoArena\Truss\Doctor\Suppression\InvalidSuppressionFile;
 use AlbertoArena\Truss\Export\SchemaExporter;
 use AlbertoArena\Truss\TrussManager;
 use Illuminate\Container\Container;
@@ -147,7 +148,13 @@ final class ExportCommand extends ConnectionCommand
             $errors->writeln("<comment>The cache store is unavailable, so the schema was read live: {$cacheError}</comment>");
         }
 
-        $content = $builder->render($format);
+        try {
+            $content = $builder->render($format);
+        } catch (InvalidSuppressionFile $e) {
+            $errors->writeln('<error>'.$e->getMessage().'</error>');
+
+            return self::INVALID;
+        }
 
         if ($check) {
             return $this->check($errors, $file, $content);
