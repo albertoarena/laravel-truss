@@ -194,7 +194,7 @@ php artisan truss:export --format=html --mermaid=cdn --output=schema.html   # sm
 
 It is structure only, like every other format. Worth saying once, though: the file contains your table names, column names, types, defaults and comments, so committing one puts your schema into a pull request diff, where it outlives the branch. That is usually the point. Decide it deliberately.
 
-`--check` works with it, and the embedded snapshot deliberately leaves out the generated-at timestamp and the diff so a committed file does not report drift on a day when nothing changed. The doctor findings are included, so a Truss upgrade that changes a rule can move the file.
+`--check` works with it, and the embedded snapshot deliberately leaves out the generated-at timestamp and the diff so a committed file does not report drift on a day when nothing changed. The file embeds the viewer as well as the doctor findings, so a Truss upgrade can move it even when your schema has not changed: regenerate it after upgrading.
 
 ### Truss as AI context
 
