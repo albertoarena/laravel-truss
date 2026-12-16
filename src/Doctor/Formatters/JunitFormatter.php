@@ -124,7 +124,8 @@ final class JunitFormatter implements Formatter
 
         $body = $failed
             ? '      <failure type="'.$finding->severity->value.'" message="'.$this->escape($finding->message).'">'
-                .$this->escape($this->detail($finding)).'</failure>'
+                // The message goes in the body too: GitLab shows the body and never the attribute.
+                .$this->escape("{$finding->message}\n\n{$this->detail($finding)}").'</failure>'
             : '      <system-out>'.$this->escape("{$finding->severity->value}: {$finding->message} {$this->detail($finding)}").'</system-out>';
 
         return $open."\n".$body."\n    </testcase>";

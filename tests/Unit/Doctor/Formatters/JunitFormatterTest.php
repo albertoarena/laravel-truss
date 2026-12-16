@@ -40,10 +40,14 @@ it('writes a suite with a failure per finding at the fail level and a pass per c
 <testsuites name="truss-doctor" tests="3" failures="2" skipped="0">
   <testsuite name="mysql" tests="3" failures="2" skipped="0">
     <testcase classname="TRUSS-INT-001" name="users">
-      <failure type="error" message="Table users has no primary key.">Add a primary key.</failure>
+      <failure type="error" message="Table users has no primary key.">Table users has no primary key.
+
+Add a primary key.</failure>
     </testcase>
     <testcase classname="TRUSS-IDX-001" name="posts.user_id">
-      <failure type="error" message="No index.">Add one.</failure>
+      <failure type="error" message="No index.">No index.
+
+Add one.</failure>
     </testcase>
     <testcase classname="TRUSS-TYP-001" name="(no findings)"/>
   </testsuite>
@@ -51,6 +55,14 @@ it('writes a suite with a failure per finding at the fail level and a pass per c
 
 XML)
         ->and(junitIsValid($xml))->toBeTrue();
+});
+
+it('repeats the finding in the failure body, because GitLab shows the body and not the message attribute', function () {
+    $xml = (new JunitFormatter(junitRules(), Severity::Error, 'mysql'))->format(new FindingCollection(
+        junitFinding('TRUSS-IDX-001', Severity::Error, 'posts', 'user_id', 'No index.', 'Add one.'),
+    ));
+
+    expect($xml)->toContain('<failure type="error" message="No index.">No index.'."\n\nAdd one.</failure>");
 });
 
 it('passes a finding below the fail level and keeps it in system-out', function () {
