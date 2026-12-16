@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlbertoArena\Truss\Cli\Commands;
 
 use AlbertoArena\Truss\Cache\SchemaCacheRepository;
+use AlbertoArena\Truss\Doctor\Suppression\InvalidSuppressionFile;
 use AlbertoArena\Truss\Export\SchemaExporter;
 use AlbertoArena\Truss\TrussManager;
 use Illuminate\Container\Container;
@@ -52,7 +53,8 @@ final class ExportCommand extends ConnectionCommand
             ->addOption('no-annotations', null, InputOption::VALUE_NONE, 'Strip config and database annotations from the export')
             ->addOption('mermaid', null, InputOption::VALUE_REQUIRED, 'html only: inline (self-contained, default) or cdn (small file, needs a network)', 'inline')
             ->addOption('output', null, InputOption::VALUE_REQUIRED, 'Write to this file instead of stdout')
-            ->addOption('check', null, InputOption::VALUE_NONE, 'Exit non-zero if --output would change; writes nothing');
+            ->addOption('check', null, InputOption::VALUE_NONE, 'Exit non-zero if --output would change; writes nothing')
+            ->addOption('suppressions', null, InputOption::VALUE_REQUIRED, 'html only: the doctor suppression file (defaults to truss-doctor-ignore.json in the working directory)');
     }
 
     protected function handle(InputInterface $input, OutputInterface $output, Container $container): int
@@ -96,7 +98,18 @@ final class ExportCommand extends ConnectionCommand
             return self::INVALID;
         }
 
+        $suppressions = $input->getOption('suppressions');
+
+        // Only the HTML export carries a doctor report, so the file would be
+        // read for nothing. Say so instead of ignoring the option.
+        if (is_string($suppressions) && trim($suppressions) !== '' && $format !== 'html') {
+            $errors->writeln('<error>--suppressions applies only to --format=html.</error>');
+
+            return self::INVALID;
+        }
+
         $builder = $container->make(TrussManager::class)->snapshot()
+            ->outsideApplication(is_string($suppressions) && trim($suppressions) !== '' ? trim($suppressions) : null)
             ->only($this->list($input, 'tables'))
             ->except($this->list($input, 'exclude'));
 
@@ -147,7 +160,13 @@ final class ExportCommand extends ConnectionCommand
             $errors->writeln("<comment>The cache store is unavailable, so the schema was read live: {$cacheError}</comment>");
         }
 
-        $content = $builder->render($format);
+        try {
+            $content = $builder->render($format);
+        } catch (InvalidSuppressionFile $e) {
+            $errors->writeln('<error>'.$e->getMessage().'</error>');
+
+            return self::INVALID;
+        }
 
         if ($check) {
             return $this->check($errors, $file, $content);

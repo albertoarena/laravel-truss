@@ -15,6 +15,10 @@ Deterministic schema review for Laravel Truss. No AI, no network, no row data.
 
 ---
 
+## Amendment (15/12/2026): Phase 2 CI formats
+
+The `github` and `junit` formats and the suppression workflow (`--generate-suppressions`, `--review-suppressions`, `truss-doctor-ignore.json`) are built, for the next minor release. Two changes from the plan below. The suppression file matches on code, table and column rather than on the fingerprint, and it records the driver; see `docs/DECISIONS.md`, *Doctor CI formats and the suppression file*. `--since-baseline` is not built, because a fresh CI container has no diff baseline. The `laravel` preset is not built either, since it depends on the LRV-* rules, which do not exist. Both stay later work.
+
 ## Scope decision: ship Phase 1 as the MVP first
 
 Build **Phase 1 only** to start (engine + core rules + console/JSON + exit codes +

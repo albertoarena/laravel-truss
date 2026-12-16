@@ -43,9 +43,23 @@ class GetStructuralReview extends Tool
         $name = $connection !== '' ? $connection : (string) config('database.default');
         $doctor = app(DoctorReport::class);
 
+        [$suppressions, $unreadable] = $doctor->loadSuppressionsOrWarn();
+
         // The tables are already exclusion-filtered by the builder; the doctor
         // applies its own excludes on top.
-        return Response::json($doctor->toArray($doctor->for($name, ['tables' => $tables])));
+        $findings = $doctor->for($name, ['tables' => $tables], suppressions: $suppressions);
+        $payload = $doctor->toArray($findings, $unreadable);
+
+        // An agent reads a short list as "few problems". Say in words when the
+        // list is short because findings were accepted, or when it is complete
+        // because the file could not be read.
+        if ($unreadable) {
+            $payload['note'] = 'The suppression file could not be read, so this review shows every finding.';
+        } elseif ($findings->suppressed() !== null) {
+            $payload['note'] = count($findings->suppressed()).' finding(s) are accepted in the suppression file, not absent: they still exist in the schema and are left out of this list.';
+        }
+
+        return Response::json($payload);
     }
 
     /**

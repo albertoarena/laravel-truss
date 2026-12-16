@@ -228,6 +228,12 @@ Post-v1 ideas, not yet scheduled:
 │   ├── Diff/                        # pure schema diff + baseline persistence
 │   │   ├── SchemaDiffer.php         # pure: two snapshots → structural diff
 │   │   └── BaselineStore.php        # structure-only baseline file on a disk
+│   ├── Doctor/                      # deterministic structural review (truss:doctor)
+│   │   ├── DoctorReport.php         # one assembly for the command, binary, dashboard, MCP and HTML export
+│   │   ├── DoctorRunner.php         # severity overrides, ignore patterns, then the suppression file
+│   │   ├── Rules/                   # pure rules: snapshot in, findings out
+│   │   ├── Formatters/              # console, json, github, junit; DoctorFormats is the one list
+│   │   └── Suppression/             # truss-doctor-ignore.json: read, write, match, generate, review
 │   ├── Dashboard/
 │   │   └── DashboardPayload.php     # snapshot + diff + doctor + flags; one producer, HTTP or not
 │   ├── Commands/

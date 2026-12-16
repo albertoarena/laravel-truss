@@ -10,7 +10,7 @@ import { clamp, fitTransform, zoomAtPoint, ZOOM_LIMITS } from './viewport.js';
 import { buildQuery, parseQuery } from './url-state.js';
 import { buildExportUrl } from './export-request.js';
 import { hasDiff, changeList, tableStatuses } from './diff-view.js';
-import { hasDoctor, doctorSummary, worstSeverity, tableBadges, findingGroups, columnMarkers } from './doctor-view.js';
+import { hasDoctor, doctorSummary, worstSeverity, tableBadges, findingGroups, columnMarkers, suppressionNote } from './doctor-view.js';
 import { createFocusCombobox, isFocusShortcut } from './focus-combobox.js';
 import { labelFaceGate } from './label-face-gate.js';
 import { observeToolbarLayout } from './toolbar-layout.js';
@@ -1014,15 +1014,21 @@ function renderHealthPanel() {
   const body = el.healthPanel?.querySelector('.truss-health-body');
   if (!body) return;
 
+  // Said first, so an accepted or unread suppression file is never missed.
+  const note = suppressionNote(state.doctor);
+  const noteHtml = note
+    ? `<p class="truss-health-note truss-health-note--${note.kind}"${note.kind === 'unreadable' ? ' role="status"' : ''}>${escapeHtml(note.text)}</p>`
+    : '';
+
   const groups = findingGroups(state.doctor);
   if (groups.length === 0) {
-    body.innerHTML = '<p class="truss-health-empty">No structural problems found.</p>';
+    body.innerHTML = noteHtml + '<p class="truss-health-empty">No structural problems found.</p>';
     return;
   }
 
   // On a large schema the groups start collapsed so the panel stays scannable.
   const open = state.tables.length <= config.warnAbove;
-  body.innerHTML = groups.map((group) => healthGroup(group, open)).join('');
+  body.innerHTML = noteHtml + groups.map((group) => healthGroup(group, open)).join('');
 }
 
 function healthGroup(group, open) {

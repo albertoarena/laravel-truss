@@ -7,12 +7,19 @@ namespace AlbertoArena\Truss\Commands;
 use AlbertoArena\Truss\Cache\SchemaCacheRepository;
 use AlbertoArena\Truss\Commands\Concerns\WarnsWhenUncached;
 use AlbertoArena\Truss\Doctor\Contracts\Formatter;
+use AlbertoArena\Truss\Doctor\Contracts\Rule;
 use AlbertoArena\Truss\Doctor\DoctorReport;
 use AlbertoArena\Truss\Doctor\FindingCollection;
-use AlbertoArena\Truss\Doctor\Formatters\ConsoleFormatter;
-use AlbertoArena\Truss\Doctor\Formatters\JsonFormatter;
+use AlbertoArena\Truss\Doctor\Formatters\DoctorFormats;
+use AlbertoArena\Truss\Doctor\Formatters\GithubFormatter;
 use AlbertoArena\Truss\Doctor\Severity;
+use AlbertoArena\Truss\Doctor\Suppression\InvalidSuppressionFile;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionFile;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionSet;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionText;
+use Composer\InstalledVersions;
 use Illuminate\Console\Command;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -33,8 +40,10 @@ class DoctorCommand extends Command
         {--only= : Only these categories, comma-separated (integrity,index,type)}
         {--skip= : Skip these categories, comma-separated}
         {--preset= : recommended, strict, or none (defaults to config)}
-        {--format=console : console or json}
-        {--fail-on= : error, warning, info, or never (defaults to config)}';
+        {--format=console : console, json, github, or junit}
+        {--fail-on= : error, warning, info, or never (defaults to config)}
+        {--generate-suppressions : Accept every current finding in the suppression file}
+        {--review-suppressions : List suppression entries that are stale, inactive or not compared}';
 
     protected $description = 'Review the database structure for problems (structure only)';
 
@@ -57,6 +66,16 @@ class DoctorCommand extends Command
             return 2;
         }
 
+        $generate = (bool) $this->option('generate-suppressions');
+        $review = (bool) $this->option('review-suppressions');
+        $filtered = $this->option('table') !== null || $this->categories('only') !== [] || $this->categories('skip') !== [];
+
+        if (($refusal = SuppressionText::refusal($generate, $review, $format, $filtered, trim((string) $this->option('preset')) !== '')) !== null) {
+            $this->error($refusal);
+
+            return 2;
+        }
+
         try {
             $snapshot = $cache->get($this->option('connection') ? (string) $this->option('connection') : null);
         } catch (Throwable $e) {
@@ -69,25 +88,101 @@ class DoctorCommand extends Command
         // live read. It used to land in the catch above and exit 2.
         $this->warnIfUncached($cache);
 
-        $findings = (new DoctorReport)->for(
+        $report = new DoctorReport;
+
+        try {
+            $suppressions = $report->loadSuppressions();
+        } catch (InvalidSuppressionFile $e) {
+            $this->error($e->getMessage());
+
+            return 2;
+        }
+
+        if ($generate || $review) {
+            return $this->suppressionWorkflow($cache, $report, $snapshot, $preset, $suppressions, $generate);
+        }
+
+        $only = $this->categories('only');
+        $skip = $this->categories('skip');
+
+        $findings = $report->for(
             $snapshot['connection'],
             $snapshot,
             $preset,
-            $this->categories('only'),
-            $this->categories('skip'),
+            $only,
+            $skip,
             $this->option('table') !== null ? (string) $this->option('table') : null,
+            $suppressions,
         );
 
-        foreach (explode("\n", rtrim($this->formatterFor($format)->format($findings), "\n")) as $line) {
+        $formatter = $this->formatterFor($format, $report->activeRules($preset, $only, $skip), $failOn, $snapshot['connection']);
+
+        foreach (explode("\n", rtrim($formatter->format($findings), "\n")) as $line) {
             $this->line($line);
+        }
+
+        if ($formatter instanceof GithubFormatter && $formatter->summaryError() !== null) {
+            $this->warn($formatter->summaryError());
         }
 
         return $this->exitCode($findings, $failOn);
     }
 
+    /**
+     * --generate-suppressions writes the file and exits 0. --review-suppressions
+     * exits 1 only when an entry is stale, whatever --fail-on says.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function suppressionWorkflow(SchemaCacheRepository $cache, DoctorReport $report, array $snapshot, string $preset, ?SuppressionSet $existing, bool $generate): int
+    {
+        $path = $report->suppressionPath();
+
+        if ($path === null) {
+            $this->error(SuppressionText::turnedOff(acceptsPath: false));
+
+            return 2;
+        }
+
+        $connection = (string) $snapshot['connection'];
+
+        if (! $generate) {
+            if ($existing === null) {
+                $this->line(rtrim(SuppressionText::nothingToReview($path)));
+
+                return self::SUCCESS;
+            }
+
+            $result = $report->reviewSuppressions($connection, $snapshot, $existing, preset: $preset);
+
+            foreach (explode("\n", rtrim(SuppressionText::review($result, $report->driverName($connection)))) as $line) {
+                $this->line($line);
+            }
+
+            return $result->hasStale() ? self::FAILURE : self::SUCCESS;
+        }
+
+        $entryConnection = count($cache->managedConnections()) > 1 ? $connection : null;
+        $result = $report->generateSuppressions($connection, $snapshot, $preset, $existing, $entryConnection);
+
+        try {
+            SuppressionFile::write($path, $result->set, InstalledVersions::getPrettyVersion('albertoarena/laravel-truss') ?? 'dev');
+        } catch (RuntimeException $e) {
+            $this->error($e->getMessage());
+
+            return 2;
+        }
+
+        foreach (explode("\n", rtrim(SuppressionText::generated($result, $path))) as $line) {
+            $this->line($line);
+        }
+
+        return self::SUCCESS;
+    }
+
     private function valid(string $format, string $preset, string $failOn): bool
     {
-        return in_array($format, ['console', 'json'], true)
+        return DoctorFormats::isValid($format)
             && in_array($preset, ['recommended', 'strict', 'none'], true)
             && in_array($failOn, ['error', 'warning', 'info', 'never'], true);
     }
@@ -102,9 +197,17 @@ class DoctorCommand extends Command
         return array_values(array_filter(array_map('trim', explode(',', $value))));
     }
 
-    private function formatterFor(string $format): Formatter
+    /**
+     * @param  list<Rule>  $rules
+     */
+    private function formatterFor(string $format, array $rules, string $failOn, string $connection): Formatter
     {
-        return $format === 'json' ? new JsonFormatter : new ConsoleFormatter;
+        return DoctorFormats::make(
+            $format,
+            $rules,
+            $failOn === 'never' ? null : Severity::from($failOn),
+            $connection,
+        );
     }
 
     private function exitCode(FindingCollection $findings, string $failOn): int

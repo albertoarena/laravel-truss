@@ -7,6 +7,7 @@ import {
   tableSeverity,
   findingGroups,
   columnMarkers,
+  suppressionNote,
 } from '../../resources/js/doctor-view.js';
 
 // A doctor payload shaped exactly like the API `doctor` field (see DoctorReport),
@@ -106,5 +107,28 @@ describe('columnMarkers', () => {
 
   it('is empty for a null payload', () => {
     expect(columnMarkers(null, 'x', ['a']).size).toBe(0);
+  });
+});
+
+describe('suppressionNote', () => {
+  it('is null when no suppression file was loaded', () => {
+    expect(suppressionNote(doctor)).toBeNull();
+    expect(suppressionNote(null)).toBeNull();
+  });
+
+  it('is null when a file was loaded but accepted nothing', () => {
+    expect(suppressionNote({ ...doctor, summary: { ...doctor.summary, suppressed: 0, ignored: 0 } })).toBeNull();
+  });
+
+  it('says how many findings the file accepted', () => {
+    expect(suppressionNote({ ...doctor, summary: { ...doctor.summary, suppressed: 1, ignored: 0 } }))
+      .toEqual({ kind: 'accepted', text: '1 finding is accepted in the suppression file and not listed here.' });
+    expect(suppressionNote({ ...doctor, summary: { ...doctor.summary, suppressed: 3, ignored: 0 } }))
+      .toEqual({ kind: 'accepted', text: '3 findings are accepted in the suppression file and not listed here.' });
+  });
+
+  it('warns that every finding is shown when the file could not be read', () => {
+    expect(suppressionNote({ ...doctor, suppressions_unreadable: true }))
+      .toEqual({ kind: 'unreadable', text: 'The suppression file could not be read, so every finding is shown. See the application log.' });
   });
 });

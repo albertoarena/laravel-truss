@@ -10,6 +10,18 @@ lives in its commit, and the decisions behind a feature in `docs/`.
 
 ## [Unreleased]
 
+### Added
+
+- **`truss:doctor --format=github`** writes each finding as a GitHub Actions annotation, so findings show on the workflow run and in the pull request checks. An annotation names no file, because a schema finding has none. GitHub shows only the first 10 error and 10 warning annotations in a step, so a run with more ends with a line that gives the real counts. Inside GitHub Actions, the findings also go to the job summary as a table, which has no annotation limit. No other format writes the job summary.
+- **`truss:doctor --format=junit`** writes a JUnit XML report for CI test reports. Each active rule is a check, and a rule with no findings is a passing test. A finding is a failure only at or above `--fail-on`, so the test report and the exit code agree. The report needs no PHP XML extension.
+- **A suppression file for accepted findings.** `truss:doctor --generate-suppressions` writes every current finding to `truss-doctor-ignore.json` in the application root. Commit it, and the next runs do not fail on those findings, so a build fails only on new problems. Every format still counts what the file accepted: the console and GitHub formats print a line, JSON adds `summary.suppressed` and `summary.ignored`, JUnit reports each one as skipped, and the dashboard Health panel and the MCP review say how many. An entry names a finding by its rule code, table and column, so one file works under any connection name, on the same database driver. An entry records its driver and applies only on that driver, because findings differ by driver: generate the file where CI runs. `--generate-suppressions` replaces the entries for its driver and says how many it removed. It keeps the entries that the config only hides, such as a rule outside the preset. It refuses to run with `--table`, `--only`, `--skip` or `--preset`, so it never writes a partial file.
+- **`truss:doctor --review-suppressions`** lists the entries that nothing produces any more (stale), the entries the config hides (inactive: the rule is off or outside the preset, the table is excluded, or an ignore pattern covers it), and the entries for another driver (not compared). It exits `1` only when an entry is stale, so it can run in CI. Run it after you upgrade Truss: a minor release can change the table or column that a rule reports, and a patch release never does.
+- **`truss.doctor.suppressions`** (env `TRUSS_DOCTOR_SUPPRESSIONS`) sets the file. A relative path is read from the application root. Set it to null to read no file. A config published before this release has no such key, and then the default file is read. The binary reads `truss-doctor-ignore.json` from the working directory, or the file given with `--suppressions` on `truss doctor` and `truss export`. A malformed file stops `truss:doctor` and `truss:export --format=html` with exit code `2`, with the path and the reason, and is never read as empty. The dashboard and the MCP review show every finding instead, say that the file could not be read, and log a warning at most once an hour for each version of the file. Without a file, every doctor output, the dashboard payload, the MCP review and the data in the HTML export keep their exact shape.
+
+### Changed
+
+- **A committed HTML export reports drift under `--check` after this upgrade**, because the viewer it embeds changed (the Health panel's suppression note). Your schema did not change; regenerate the file.
+
 ## [1.16.1] - 2026-12-06
 
 ### Added

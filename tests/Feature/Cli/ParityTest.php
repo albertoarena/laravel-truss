@@ -69,7 +69,20 @@ function parityExport(string $format, string $database): array
     ];
 }
 
+afterEach(function (): void {
+    chdir($this->previousDirectory);
+    @rmdir($this->emptyDirectory);
+});
+
 beforeEach(function (): void {
+    // The binary reads truss-doctor-ignore.json from the working directory, so
+    // both surfaces run with none: a stray file in the repository root must
+    // not make them disagree.
+    $this->previousDirectory = (string) getcwd();
+    $this->emptyDirectory = sys_get_temp_dir().'/truss-parity-cwd-'.uniqid();
+    mkdir($this->emptyDirectory);
+    chdir($this->emptyDirectory);
+
     // tempnam() creates the file it names, so appending an extension would
     // leave the connector pointed at a path that does not exist (it refuses to
     // create one) and leak the original. Hence the unlink and the touch.
@@ -199,11 +212,15 @@ it('differs on HTML only in the connection name that doctor findings carry', fun
  *
  * @return array{artisan: string, cli: string}
  */
-function parityDoctor(string $format, string $database): array
+function parityDoctor(string $format, string $database, ?string $suppressions = null): array
 {
     $application = Container::getInstance();
 
     config(['database.connections.parity' => ['driver' => 'sqlite', 'database' => $database, 'prefix' => ''], 'database.default' => 'parity']);
+
+    // The artisan command reads the file from config, the binary from its
+    // option; null turns both off.
+    config(['truss.doctor.suppressions' => $suppressions]);
 
     $artisan = new BufferedOutput;
     Artisan::call('truss:doctor', ['--format' => $format, '--fail-on' => 'never'], $artisan);
@@ -212,7 +229,8 @@ function parityDoctor(string $format, string $database): array
         Bootstrapper::boot(Dsn::parse('sqlite:'.$database));
 
         $tester = new CommandTester(Application::create()->find('doctor'));
-        $tester->execute(['--dsn' => 'sqlite:'.$database, '--format' => $format, '--fail-on' => 'never']);
+        $tester->execute(['--dsn' => 'sqlite:'.$database, '--format' => $format, '--fail-on' => 'never']
+            + ($suppressions === null ? [] : ['--suppressions' => $suppressions]));
     } finally {
         Container::setInstance($application);
         Facade::clearResolvedInstances();
@@ -230,6 +248,43 @@ it('prints the same doctor report through both surfaces', function (): void {
 
     expect(trim($report['cli']))->toBe(trim($report['artisan']))
         ->and($report['cli'])->toContain('TRUSS-IDX-001');
+});
+
+it('prints the same GitHub annotations through both surfaces', function (): void {
+    // An annotation names the table and the column but never the connection,
+    // so the two surfaces can agree byte for byte.
+    $report = parityDoctor('github', $this->database);
+
+    expect(trim($report['cli']))->toBe(trim($report['artisan']))
+        ->and($report['cli'])->toContain('::error title=TRUSS-IDX-001');
+});
+
+it('prints the same JUnit report through both surfaces apart from the suite name', function (): void {
+    // The suite is named after the connection, which the binary always calls
+    // `truss`. Every other byte must agree.
+    $report = parityDoctor('junit', $this->database);
+
+    $unnamed = static fn (string $xml): string => (string) preg_replace('/<testsuite name="[^"]*"/', '<testsuite name=""', $xml);
+
+    expect($unnamed(trim($report['cli'])))->toBe($unnamed(trim($report['artisan'])))
+        ->and($report['cli'])->toContain('<testsuite name="truss"')
+        ->and($report['cli'])->toContain('classname="TRUSS-IDX-001"');
+});
+
+it('applies one suppression file the same way through both surfaces', function (): void {
+    // The two surfaces call their connection by different names, which is why
+    // an entry names no connection: the same file must accept the same finding.
+    $file = sys_get_temp_dir().'/truss-parity-ignore-'.uniqid().'.json';
+    file_put_contents($file, '{"suppressions": [{"code": "TRUSS-IDX-001", "table": "orders", "column": "user_id", "driver": "sqlite"}]}');
+
+    try {
+        $report = parityDoctor('console', $this->database, $file);
+    } finally {
+        @unlink($file);
+    }
+
+    expect(trim($report['cli']))->toBe(trim($report['artisan']))
+        ->and($report['cli'])->toContain('Suppressed: 1 accepted by the suppression file');
 });
 
 it('finds the same things in the same order, which is the half an order-blind test would miss', function (): void {

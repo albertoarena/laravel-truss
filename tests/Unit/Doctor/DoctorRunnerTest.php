@@ -8,6 +8,8 @@ use AlbertoArena\Truss\Doctor\Contracts\Rule;
 use AlbertoArena\Truss\Doctor\DoctorRunner;
 use AlbertoArena\Truss\Doctor\Finding;
 use AlbertoArena\Truss\Doctor\Severity;
+use AlbertoArena\Truss\Doctor\Suppression\Suppression;
+use AlbertoArena\Truss\Doctor\Suppression\SuppressionSet;
 
 // A rule that simply emits the findings it is handed, for exercising the runner
 // without a real rule or a database.
@@ -112,4 +114,80 @@ it('only ignores under the matching rule code', function () {
 
 it('returns an empty collection when no rule produces a finding', function () {
     expect((new DoctorRunner)->run([stubRule('TRUSS-A', [])], [], 'mysql')->isEmpty())->toBeTrue();
+});
+
+it('leaves suppression data out when no suppression file is given', function () {
+    $findings = (new DoctorRunner)->run(
+        [stubRule('TRUSS-IDX-001', [runnerFinding('TRUSS-IDX-001', 'posts', 'user_id')])],
+        ['driver' => 'mysql'],
+        'mysql',
+        ignore: ['TRUSS-IDX-001' => ['posts']],
+    );
+
+    expect($findings->suppressed())->toBeNull()
+        ->and($findings->ignoredCount())->toBe(0);
+});
+
+it('moves the findings a suppression file accepts out of the active list', function () {
+    $findings = (new DoctorRunner)->run(
+        [stubRule('TRUSS-IDX-001', [
+            runnerFinding('TRUSS-IDX-001', 'posts', 'user_id'),
+            runnerFinding('TRUSS-IDX-001', 'tags', 'post_id'),
+        ])],
+        ['driver' => 'mysql'],
+        'mysql',
+        suppressions: new SuppressionSet(new Suppression('TRUSS-IDX-001', 'posts', 'user_id', 'mysql')),
+    );
+
+    expect(array_map(fn ($f) => $f->table, $findings->all()))->toBe(['tags'])
+        ->and(array_map(fn ($f) => $f->table, $findings->suppressed()?->all() ?? []))->toBe(['posts']);
+});
+
+it('reports an empty suppressed list, not none, when a file accepts nothing', function () {
+    $findings = (new DoctorRunner)->run(
+        [stubRule('TRUSS-IDX-001', [runnerFinding('TRUSS-IDX-001', 'posts', 'user_id')])],
+        ['driver' => 'mysql'],
+        'mysql',
+        suppressions: new SuppressionSet,
+    );
+
+    expect($findings->suppressed()?->count())->toBe(0)
+        ->and($findings)->toHaveCount(1);
+});
+
+it('counts the findings ignore patterns removed when a file is loaded', function () {
+    $findings = (new DoctorRunner)->run(
+        [stubRule('TRUSS-IDX-001', [
+            runnerFinding('TRUSS-IDX-001', 'audit_a', 'x'),
+            runnerFinding('TRUSS-IDX-001', 'audit_b', 'x'),
+            runnerFinding('TRUSS-IDX-001', 'posts', 'x'),
+        ])],
+        ['driver' => 'mysql'],
+        'mysql',
+        ignore: ['TRUSS-IDX-001' => ['audit_*']],
+        suppressions: new SuppressionSet,
+    );
+
+    expect($findings->ignoredCount())->toBe(2)->and($findings)->toHaveCount(1);
+});
+
+it('does not apply an entry generated on another driver', function () {
+    $findings = (new DoctorRunner)->run(
+        [stubRule('TRUSS-IDX-001', [runnerFinding('TRUSS-IDX-001', 'posts', 'user_id')])],
+        ['driver' => 'sqlite'],
+        'testing',
+        suppressions: new SuppressionSet(new Suppression('TRUSS-IDX-001', 'posts', 'user_id', 'mysql')),
+    );
+
+    expect($findings)->toHaveCount(1)->and($findings->suppressed()?->count())->toBe(0);
+});
+
+it('skips the connection filter when there is no application connection', function () {
+    $set = new SuppressionSet(new Suppression('TRUSS-IDX-001', 'posts', 'user_id', 'mysql', 'main'));
+    $rules = [stubRule('TRUSS-IDX-001', [runnerFinding('TRUSS-IDX-001', 'posts', 'user_id')])];
+
+    $artisan = (new DoctorRunner)->run($rules, ['driver' => 'mysql'], 'truss', suppressions: $set);
+    $binary = (new DoctorRunner)->run($rules, ['driver' => 'mysql'], 'truss', suppressions: $set, applicationConnection: false);
+
+    expect($artisan)->toHaveCount(1)->and($binary)->toHaveCount(0);
 });
