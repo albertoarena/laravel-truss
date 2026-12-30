@@ -319,6 +319,11 @@ return [
     |              small severity count, even when the Health panel is closed. Set
     |              false to keep the diagram clean and surface findings only when
     |              the panel is open.
+    |   suppressions: the file that lists accepted findings, relative to the
+    |              application root. Write it with `truss:doctor
+    |              --generate-suppressions` and commit it. Accepted findings never
+    |              fail the build, and every report still counts them. Set null
+    |              to read no file.
     |
     */
 
@@ -341,6 +346,8 @@ return [
         'dashboard' => (bool) env('TRUSS_DOCTOR_DASHBOARD', true),
 
         'flag_tables' => (bool) env('TRUSS_DOCTOR_FLAG_TABLES', true),
+
+        'suppressions' => env('TRUSS_DOCTOR_SUPPRESSIONS', 'truss-doctor-ignore.json'),
     ],
 
     /*

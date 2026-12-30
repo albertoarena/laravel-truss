@@ -172,3 +172,31 @@ test('reports a clean schema when there are no findings', async ({ page }) => {
   await button.click();
   await expect(page.locator('#truss-health-panel')).toContainText('No structural problems found');
 });
+
+test('says in the panel how many findings the suppression file accepted', async ({ page }) => {
+  await load(page, { ...base, doctor: { summary: { total: 0, error: 0, warning: 0, info: 0, suppressed: 2, ignored: 0 }, findings: [] } });
+
+  await page.locator('#truss-health-btn').click();
+
+  const panel = page.locator('#truss-health-panel');
+  await expect(panel).toContainText('No structural problems found.');
+  await expect(panel.locator('.truss-health-note--accepted')).toHaveText('2 findings are accepted in the suppression file and not listed here.');
+});
+
+test('warns in the panel when the suppression file could not be read', async ({ page }) => {
+  await load(page, { ...base, doctor: { ...doctor, suppressions_unreadable: true } });
+
+  await page.locator('#truss-health-btn').click();
+
+  const panel = page.locator('#truss-health-panel');
+  await expect(panel.locator('.truss-health-note--unreadable')).toContainText('could not be read, so every finding is shown');
+  await expect(panel).toContainText('TRUSS-INT-001');
+});
+
+test('shows no suppression note when no file was involved', async ({ page }) => {
+  await load(page, { ...base, doctor });
+
+  await page.locator('#truss-health-btn').click();
+
+  await expect(page.locator('#truss-health-panel .truss-health-note')).toHaveCount(0);
+});

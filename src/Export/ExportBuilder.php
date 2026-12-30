@@ -43,6 +43,8 @@ final class ExportBuilder
         private readonly bool $annotations = true,
         private readonly bool $fresh = false,
         private readonly ?string $mermaidUrl = null,
+        private readonly ?string $suppressionPath = null,
+        private readonly bool $applicationConnection = true,
     ) {}
 
     public function connection(string $name): self
@@ -67,6 +69,17 @@ final class ExportBuilder
                 ?? (string) (config('truss.diagram.mermaid_url')
                     ?: 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js'),
         ]);
+    }
+
+    /**
+     * Read the doctor suppressions for an HTML export outside an application:
+     * from this file instead of the configured one, and without the
+     * connection filter, since that connection's name is not the
+     * application's. This is how the binary builds its HTML export.
+     */
+    public function outsideApplication(?string $suppressionPath = null): self
+    {
+        return $this->copy(['suppressionPath' => $suppressionPath, 'applicationConnection' => false]);
     }
 
     /**
@@ -165,8 +178,15 @@ final class ExportBuilder
 
         return [
             'mermaidUrl' => $this->mermaidUrl,
+            // Strict: a malformed suppression file throws, and the command exits
+            // 2, rather than baking a notice into a committed document.
             'doctor' => $doctor->toArray(
-                $doctor->for($resolved['connection'], ['tables' => $resolved['tables']]),
+                $doctor->for(
+                    $resolved['connection'],
+                    ['tables' => $resolved['tables']],
+                    suppressions: $doctor->loadSuppressions($this->suppressionPath),
+                    applicationConnection: $this->applicationConnection,
+                ),
             ),
         ];
     }
@@ -300,6 +320,8 @@ final class ExportBuilder
             array_key_exists('annotations', $with) ? $with['annotations'] : $this->annotations,
             array_key_exists('fresh', $with) ? $with['fresh'] : $this->fresh,
             array_key_exists('mermaidUrl', $with) ? $with['mermaidUrl'] : $this->mermaidUrl,
+            array_key_exists('suppressionPath', $with) ? $with['suppressionPath'] : $this->suppressionPath,
+            array_key_exists('applicationConnection', $with) ? $with['applicationConnection'] : $this->applicationConnection,
         );
     }
 }

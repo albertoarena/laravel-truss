@@ -18,7 +18,19 @@ use Symfony\Component\Console\Command\Command;
  * what makes the default exit code 1 here rather than 0.
  */
 
+beforeEach(function (): void {
+    // The binary reads truss-doctor-ignore.json from the working directory, so
+    // every test runs from an empty one: a stray file in the repository root
+    // must not change what these tests see.
+    $this->previousDirectory = (string) getcwd();
+    $this->emptyDirectory = sys_get_temp_dir().'/truss-cli-doctor-'.uniqid();
+    mkdir($this->emptyDirectory);
+    chdir($this->emptyDirectory);
+});
+
 afterEach(function (): void {
+    chdir($this->previousDirectory);
+    @rmdir($this->emptyDirectory);
     Container::setInstance(null);
     Facade::clearResolvedInstances();
     Facade::setFacadeApplication(null);
@@ -145,3 +157,124 @@ it('reports a missing or unusable connection string as 2 as well', function (arr
     'none given' => [[]],
     'not a connection string' => [[['--dsn' => 'shop']][0]],
 ]);
+
+it('keeps the JSON summary shape when no suppression file exists', function (): void {
+    // The binary's half of the upgrade guard in
+    // tests/Feature/Doctor/NoSuppressionFileTest.php: no file, no new keys.
+    $tester = trussCliTester('doctor');
+    $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--format' => 'json', '--fail-on' => 'never']);
+
+    $report = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+
+    expect(array_keys($report))->toBe(['findings', 'summary'])
+        ->and(array_keys($report['summary']))->toBe(['total', 'error', 'warning', 'info']);
+});
+
+function cliSuppressionFile(string $contents): string
+{
+    $path = sys_get_temp_dir().'/truss-cli-ignore-'.uniqid().'.json';
+    file_put_contents($path, $contents);
+
+    return $path;
+}
+
+it('accepts a finding listed in the file given with --suppressions', function (): void {
+    $path = cliSuppressionFile('{"suppressions": [{"code": "TRUSS-IDX-001", "table": "orders", "column": "user_id", "driver": "sqlite"}]}');
+    $tester = trussCliTester('doctor');
+
+    $status = $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--suppressions' => $path]);
+    @unlink($path);
+
+    expect($tester->getDisplay())->toContain('Suppressed: 1 accepted by the suppression file')
+        ->not->toContain('TRUSS-IDX-001');
+    expect($status)->toBe(Command::SUCCESS);
+});
+
+it('ignores the connection filter, since its own connection name is never the application one', function (): void {
+    $path = cliSuppressionFile('{"suppressions": [{"code": "TRUSS-IDX-001", "table": "orders", "column": "user_id", "driver": "sqlite", "connection": "mysql"}]}');
+    $tester = trussCliTester('doctor');
+
+    $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--suppressions' => $path]);
+    @unlink($path);
+
+    expect($tester->getDisplay())->toContain('Suppressed: 1 accepted');
+});
+
+it('reads truss-doctor-ignore.json from the working directory by default', function (): void {
+    $directory = sys_get_temp_dir().'/truss-cli-cwd-'.uniqid();
+    mkdir($directory);
+    file_put_contents($directory.'/truss-doctor-ignore.json', '{"suppressions": []}');
+    $previous = (string) getcwd();
+    chdir($directory);
+
+    try {
+        $tester = trussCliTester('doctor');
+        $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture()]);
+
+        expect($tester->getDisplay())->toContain('Suppressed: 0 accepted');
+    } finally {
+        chdir($previous);
+        @unlink($directory.'/truss-doctor-ignore.json');
+        @rmdir($directory);
+    }
+});
+
+it('refuses a malformed suppression file with exit code 2 on stderr', function (): void {
+    $path = cliSuppressionFile('{not json');
+    $tester = trussCliTester('doctor');
+
+    $status = $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--suppressions' => $path], ['capture_stderr_separately' => true]);
+    @unlink($path);
+
+    expect($status)->toBe(2)
+        ->and($tester->getErrorOutput())->toContain($path);
+});
+
+it('generates a suppression file with no connection on the entries, then passes', function (): void {
+    $path = sys_get_temp_dir().'/truss-cli-ignore-'.uniqid().'.json';
+    $database = trussCliFixture();
+
+    $generate = trussCliTester('doctor');
+    $status = $generate->execute(['--dsn' => 'sqlite:'.$database, '--suppressions' => $path, '--generate-suppressions' => true]);
+
+    $file = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+
+    $again = trussCliTester('doctor');
+    $next = $again->execute(['--dsn' => 'sqlite:'.$database, '--suppressions' => $path]);
+    @unlink($path);
+
+    expect($status)->toBe(Command::SUCCESS)
+        ->and($generate->getDisplay())->toContain("Wrote {$path}: accepted")
+        ->and($file['suppressions'][0])->not->toHaveKey('connection')
+        ->and($file['suppressions'][0]['driver'])->toBe('sqlite')
+        ->and($next)->toBe(Command::SUCCESS);
+});
+
+it('reviews a suppression file and exits 1 on a stale entry', function (): void {
+    $path = cliSuppressionFile('{"suppressions": [{"code": "TRUSS-IDX-001", "table": "gone", "column": null, "driver": "sqlite"}]}');
+    $tester = trussCliTester('doctor');
+
+    $status = $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--suppressions' => $path, '--review-suppressions' => true]);
+    @unlink($path);
+
+    expect($status)->toBe(Command::FAILURE)
+        ->and($tester->getDisplay())->toContain('Stale (nothing produces it, remove it): TRUSS-IDX-001 gone');
+});
+
+it('refuses to generate from a filtered run with exit code 2', function (): void {
+    $tester = trussCliTester('doctor');
+
+    $status = $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--generate-suppressions' => true, '--table' => 'orders']);
+
+    expect($status)->toBe(2);
+});
+
+it('refuses --preset with --generate-suppressions', function (): void {
+    $tester = trussCliTester('doctor');
+
+    $status = $tester->execute(['--dsn' => 'sqlite:'.trussCliFixture(), '--generate-suppressions' => true, '--preset' => 'none'], ['capture_stderr_separately' => true]);
+
+    expect($status)->toBe(2)
+        ->and($tester->getErrorOutput())->toContain('--preset')
+        ->and(file_exists('truss-doctor-ignore.json'))->toBeFalse();
+});

@@ -43,7 +43,10 @@ final class JsonFormatter implements Formatter
     }
 
     /**
-     * @return array{total: int, error: int, warning: int, info: int}
+     * The severity counts, plus `suppressed` and `ignored` only when a
+     * suppression file was loaded, so the shape is unchanged without one.
+     *
+     * @return array<string, int>
      */
     private function summary(FindingCollection $findings): array
     {
@@ -51,6 +54,11 @@ final class JsonFormatter implements Formatter
 
         foreach ($findings as $finding) {
             $summary[$finding->severity->value]++;
+        }
+
+        if ($findings->suppressed() !== null) {
+            $summary['suppressed'] = count($findings->suppressed());
+            $summary['ignored'] = $findings->ignoredCount();
         }
 
         return $summary;

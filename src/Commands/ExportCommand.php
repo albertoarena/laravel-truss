@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlbertoArena\Truss\Commands;
 
 use AlbertoArena\Truss\Cache\SchemaCacheRepository;
+use AlbertoArena\Truss\Doctor\Suppression\InvalidSuppressionFile;
 use AlbertoArena\Truss\Export\SchemaExporter;
 use AlbertoArena\Truss\TrussManager;
 use Illuminate\Console\Command;
@@ -146,7 +147,13 @@ class ExportCommand extends Command
             );
         }
 
-        $content = $builder->render($format);
+        try {
+            $content = $builder->render($format);
+        } catch (InvalidSuppressionFile $e) {
+            $this->error($e->getMessage());
+
+            return 2;
+        }
 
         if ($check) {
             return $this->check($output, $content);

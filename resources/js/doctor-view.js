@@ -87,3 +87,17 @@ export function findingGroups(doctor) {
   }
   return order.map((name) => groups.get(name));
 }
+
+// A note for the Health panel about the suppression file, or null when there is
+// nothing to say. Accepted findings are left out of the list, so the panel says
+// how many, and a malformed file means every finding is shown, so it says that
+// too. The payload only carries these keys when a file was involved.
+export function suppressionNote(doctor) {
+  if (doctor?.suppressions_unreadable) {
+    return { kind: 'unreadable', text: 'The suppression file could not be read, so every finding is shown. See the application log.' };
+  }
+  const accepted = doctor?.summary?.suppressed ?? 0;
+  if (accepted === 0) return null;
+  const subject = accepted === 1 ? '1 finding is' : `${accepted} findings are`;
+  return { kind: 'accepted', text: `${subject} accepted in the suppression file and not listed here.` };
+}
