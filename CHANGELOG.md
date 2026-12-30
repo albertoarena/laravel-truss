@@ -10,6 +10,8 @@ lives in its commit, and the decisions behind a feature in `docs/`.
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-30
+
 ### Added
 
 - **`truss:doctor --format=github`** writes each finding as a GitHub Actions annotation, so findings show on the workflow run and in the pull request checks. An annotation names no file, because a schema finding has none. GitHub shows only the first 10 error and 10 warning annotations in a step, so a run with more ends with a line that gives the real counts. Inside GitHub Actions, the findings also go to the job summary as a table, which has no annotation limit. No other format writes the job summary.
@@ -21,6 +23,7 @@ lives in its commit, and the decisions behind a feature in `docs/`.
 ### Changed
 
 - **A committed HTML export reports drift under `--check` after this upgrade**, because the viewer it embeds changed (the Health panel's suppression note). Your schema did not change; regenerate the file.
+- **The `truss.phar` binary bundles a newer runtime:** Carbon 3.17.0, Illuminate 12.78.0, Symfony 7.4.27 and Monolog 3.14.0. These Carbon versions include the fixes for CVE-2026-140253 (`CarbonInterval::fromString()`) and CVE-2026-141398 (`isoFormat()` and `translatedFormat()`), both quadratic-time issues. Truss passes no user input to those methods, so this is a routine dependency refresh. A Composer install is unaffected, because it uses your application's own versions.
 
 ## [1.16.1] - 2026-12-06
 
