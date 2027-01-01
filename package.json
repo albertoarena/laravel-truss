@@ -16,7 +16,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@playwright/test": "^1.66.1",
-    "mermaid": "11.17.2",
+    "mermaid": "13.0.0",
     "vitest": "^5.1.2"
   }
 }
